@@ -562,6 +562,7 @@ static NSString* ts_lic_state_text(int st) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    self.view.opaque = NO;
     self.view.backgroundColor = [UIColor clearColor];
 
     espView = [[TsundeEspView alloc] initWithFrame:self.view.bounds];
@@ -586,13 +587,13 @@ static NSString* ts_lic_state_text(int st) {
     menuPanel = [[UIView alloc] initWithFrame:CGRectZero];
     menuPanel.backgroundColor = TS_PANEL;
     menuPanel.layer.cornerRadius = 12.0;
+    menuPanel.layer.masksToBounds = YES;
     menuPanel.layer.borderWidth = 1.0;
     menuPanel.layer.borderColor = TS_BORDER.CGColor;
     menuPanel.layer.shadowColor = [UIColor colorWithRed:0.30 green:0.55 blue:1.0 alpha:1.0].CGColor;
     menuPanel.layer.shadowOpacity = 0.45;
     menuPanel.layer.shadowRadius = 16.0;
     menuPanel.layer.shadowOffset = CGSizeZero;
-    menuPanel.clipsToBounds = NO;
     menuPanel.hidden = YES;
     [self.view addSubview:menuPanel];
 
@@ -630,7 +631,7 @@ static NSString* ts_lic_state_text(int st) {
 
     // sidebar
     sidebar = [[UIView alloc] initWithFrame:CGRectZero];
-    sidebar.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    sidebar.translatesAutoresizingMaskIntoConstraints = NO;
     [menuPanel addSubview:sidebar];
     UIView* sep = [[UIView alloc] initWithFrame:CGRectZero];
     sep.translatesAutoresizingMaskIntoConstraints = NO;
@@ -671,7 +672,7 @@ static NSString* ts_lic_state_text(int st) {
 
     // main area
     mainArea = [[UIView alloc] initWithFrame:CGRectZero];
-    mainArea.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    mainArea.translatesAutoresizingMaskIntoConstraints = NO;
     [menuPanel addSubview:mainArea];
     [NSLayoutConstraint activateConstraints:@[
         [mainArea.leadingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:1],
@@ -1301,8 +1302,11 @@ extern "C" void ts_overlay_start(void) {
     TsundeRootVC* vc = [[TsundeRootVC alloc] init];
     win.rootViewController = vc;
     win.windowLevel = UIWindowLevelAlert + 100.0;
+    win.opaque = NO;
     win.backgroundColor = [UIColor clearColor];
     win.hidden = NO;
     g_win = win;
     runtime()->overlay_ready = 1;
+    runtime()->menu_open = 1;
+    runtime()->tab = 0;
 }
