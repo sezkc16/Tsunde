@@ -7,6 +7,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <mach/mach_time.h>
+#import <objc/runtime.h>
 #include <math.h>
 
 #include "ps_runtime.h"

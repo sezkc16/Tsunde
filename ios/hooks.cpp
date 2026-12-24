@@ -124,10 +124,16 @@ inline bool rd(unsigned long long addr, T* out) {
 }
 
 inline bool bridge_ready() {
-    return ts::off::kOffViewMatrix && ts::off::kOffEntityList &&
-           ts::off::kOffEntityCount && ts::off::kOffEntStride &&
-           ts::off::kOffEntPosX && ts::off::kOffEntHp && ts::off::kOffEntTeam &&
-           ts::off::kOffLocalHero;
+    // Explicit returns keep the check readable while offsets are still FILL zeros.
+    if (!ts::off::kOffViewMatrix) return false;
+    if (!ts::off::kOffEntityList) return false;
+    if (!ts::off::kOffEntityCount) return false;
+    if (!ts::off::kOffEntStride) return false;
+    if (!ts::off::kOffEntPosX) return false;
+    if (!ts::off::kOffEntHp) return false;
+    if (!ts::off::kOffEntTeam) return false;
+    if (!ts::off::kOffLocalHero) return false;
+    return true;
 }
 
 void bridge_fill_entities(unsigned long long base, ps::Engine* eng) {

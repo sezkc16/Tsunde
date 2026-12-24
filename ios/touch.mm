@@ -10,17 +10,19 @@
 extern "C" {
 typedef void* IOHIDEventSystemClientRef;
 typedef void* IOHIDEventRef;
-typedef void* CFAllocatorRef;
-typedef void* CFTypeRef;
 
+// IOHIDEventCreateDigitizerFingerEvent(alloc, timeStamp, index, identity, eventMask,
+//   buttonMask, x, y, z, tipPressure, twist, range, touch, options) -> 14 args
 typedef IOHIDEventRef (*fn_CreateDigitizerFinger)(CFAllocatorRef, uint64_t, uint32_t, uint32_t,
                                                   uint32_t, uint8_t, CGFloat, CGFloat, CGFloat,
                                                   CGFloat, CGFloat, bool, bool, bool);
+// IOHIDEventCreateDigitizerEvent(alloc, timeStamp, transducerType, index, identity,
+//   eventMask, buttonMask, x, y, z, tipPressure, twist, range, touch, options) -> 15 args
 typedef IOHIDEventRef (*fn_CreateDigitizer)(CFAllocatorRef, uint64_t, uint32_t, uint32_t, uint32_t,
                                             uint32_t, uint8_t, CGFloat, CGFloat, CGFloat, CGFloat,
                                             CGFloat, bool, bool, bool);
 typedef void (*fn_Dispatch)(IOHIDEventSystemClientRef, IOHIDEventRef);
-typedef IOHIDEventSystemClientRef (*fn_ClientCreate)(void*);
+typedef IOHIDEventSystemClientRef (*fn_ClientCreate)(CFAllocatorRef);
 typedef void (*fn_Append)(IOHIDEventRef, IOHIDEventRef);
 typedef void (*fn_SetInteger)(IOHIDEventRef, uint32_t, int64_t);
 typedef void (*fn_SetDouble)(IOHIDEventRef, uint32_t, double);
@@ -61,7 +63,11 @@ static void touch_resolve(void) {
     if (pClientCreate && pDispatch && pFinger && pDigitizer) {
         g_client = pClientCreate(kCFAllocatorDefault);
     }
-    dlclose(h);
+    (void)pSetInt;
+    (void)pSetDouble;
+    (void)kHIDEventFieldDigitizerX;
+    (void)kHIDEventFieldDigitizerY;
+    (void)kHIDEventFieldIsDisplayIntegrated;
 }
 
 static uint64_t ts_now_ns(void) {
@@ -73,10 +79,10 @@ static uint64_t ts_now_ns(void) {
 static void ts_send_finger(bool down, uint32_t index, CGFloat x, CGFloat y) {
     touch_resolve();
     if (!g_client || !pDispatch || !pFinger || !pRelease) return;
-    // finger event: allocator, timestamp(ns), transducerType(0), index, identity, eventMask,
+    // finger event: allocator, timestamp(ns), index, identity, eventMask,
     // buttonMask, x, y, z, tipPressure, twist, range, touch, options
-    IOHIDEventRef finger = pFinger(kCFAllocatorDefault, ts_now_ns(), 0, index, index,
-                                   down ? 0 : 0, down ? 1 : 0,
+    IOHIDEventRef finger = pFinger(kCFAllocatorDefault, ts_now_ns(), index, index,
+                                   0, down ? 1 : 0,
                                    x, y, 0.0, down ? 1.0 : 0.0, 0.0, true, true, false);
     if (!finger) return;
     IOHIDEventRef parent = pDigitizer(kCFAllocatorDefault, ts_now_ns(), kHIDUsageTouchScreen,
