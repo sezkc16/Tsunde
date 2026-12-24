@@ -1,0 +1,18 @@
+# build artifacts
+build/
+tests/core_tests.wasm
+*.o
+*.dylib
+*.ipa
+
+# local only
+sdk/
+tools/
+third_party/
+*.i64
+*.id0
+*.id1
+*.id2
+*.nam
+*.til
+__pycache__/

@@ -1,0 +1,69 @@
+name: ios-dylib
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ldid (signing)
+        run: brew install ldid
+
+      - name: Fetch ImGui 1.88 (same tag as original)
+        run: |
+          curl -sL https://github.com/ocornut/imgui/archive/refs/tags/v1.88.zip -o imgui.zip
+          unzip -q imgui.zip -d third_party
+          mv third_party/imgui-1.88 third_party/imgui
+
+      - name: Build arm64 iOS dylib
+        run: |
+          set -e
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          echo "SDK=$SDK"
+          xcrun --sdk iphoneos --show-sdk-version
+          mkdir -p build
+          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+            -target arm64-apple-ios14.0 \
+            -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 \
+            -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
+            -c core/ps_core_impl.cpp -o build/ps_core_impl.o
+          clang -std=c++17 -O2 -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -arch arm64 -I core -c ios/hooks.cpp -o build/hooks.o
+          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+            -c ios/entry.mm -o build/entry.o
+          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+            -c ios/overlay.mm -o build/overlay.o
+          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+            -c ios/license.mm -o build/license.o
+          clang++ -std=c++17 -O2 -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+            -dynamiclib -install_name @executable_path/Frameworks/MyMod.dylib \
+            -o build/MyMod.dylib \
+            build/ps_core_impl.o build/hooks.o build/entry.o build/overlay.o build/license.o \
+            -framework Foundation -framework UIKit -framework Metal -framework QuartzCore \
+            -framework CoreGraphics -Wl,-fixup_chains
+          ldid -S build/MyMod.dylib
+          ls -la build/MyMod.dylib
+
+      - name: Verify dylib
+        run: |
+          otool -L build/MyMod.dylib || true
+          otool -hv build/MyMod.dylib || true
+          nm -cgU build/MyMod.dylib | head -30 || true
+          codesign -dv build/MyMod.dylib 2>&1 || true
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyMod.dylib
+          path: build/MyMod.dylib
