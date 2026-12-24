@@ -873,16 +873,22 @@ static NSString* ts_lic_state_text(int st) {
     [link invalidate];
 }
 
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
-    return UIInterfaceOrientationMaskLandscape;
-}
-
-- (BOOL)shouldAutorotate {
-    return YES;
-}
-
-- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
-    return UIInterfaceOrientationLandscapeRight;
+// Menu must follow the game's landscape scene bounds; never expose an
+// orientation preference here (that would let UIKit negotiate the app's
+// interface orientation with the overlay's root controller).
+- (void)viewWillTransitionToSize:(CGSize)size
+       withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
+    [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+    [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+        (void)ctx;
+        [self.view setNeedsLayout];
+        [self layoutMenu];
+        [self rebuildContent];
+    } completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) {
+        (void)ctx;
+        [self.view setNeedsLayout];
+        [self layoutMenu];
+    }];
 }
 
 - (void)layoutMenu {
@@ -927,11 +933,12 @@ static double ts_mono_ms(void) {
     UIWindow* w = self.view.window;
     if (w && w.windowScene) {
         CGRect sb = w.windowScene.coordinateSpace.bounds;
-        if (!CGRectEqualToRect(w.frame, sb)) {
+        if (sb.size.width > 0.0 && sb.size.height > 0.0 && !CGRectEqualToRect(w.frame, sb)) {
             w.frame = sb;
         }
         if (!CGRectEqualToRect(self.view.frame, w.bounds)) {
             self.view.frame = w.bounds;
+            [self layoutMenu];
         }
     }
     // ---- game bridge + assist (runs while menu is closed too) ----
