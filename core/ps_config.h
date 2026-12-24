@@ -57,7 +57,7 @@ static inline const FeatureDef* feature_defs() {
         {F_STREAMER_MODE,       "streamer_mode",        "Streamer Mode",      false},
         {F_SAFE_MODE,           "safe_mode",            "Safe Mode",          false},
         {F_ESP_NAME,            "esp_name",             "Hero Name",          true},
-        {F_ESP_SKILLCD,         "esp_skillcd",          "Skills Cooldown",    false},
+        {F_ESP_SKILLCD,         "esp_skillcd",          "Skills Cooldown",    true},
         {F_ESP_MONSTER,         "esp_monster",          "Monster ESP",        true},
         {F_ESP_ALERT,           "esp_alert",            "Alert ESP",          false},
         {F_SKIN_UNLOCK,         "skin_unlock",          "Skin Unlock",        false},

@@ -22,6 +22,11 @@ struct Entity {
     float feet[3];   // world position (feet)
     float head[3];   // world position (head)
     char  name[ENTITY_NAME_LEN];
+    bool  has_screen;       // scr_head/scr_feet filled by Camera.WorldToScreenPoint
+    float scr_head[2];      // UIKit pixels, origin top-left
+    float scr_feet[2];
+    float skill_cd[4];      // remaining cooldowns (seconds), 0 when ready
+    int   skill_cd_n;
 };
 
 struct Engine {

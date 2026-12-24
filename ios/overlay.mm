@@ -96,10 +96,20 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
             float dist = v3_dist(v3(e.feet[0], e.feet[1], e.feet[2]),
                                  v3(rt->eng.local[0], rt->eng.local[1], rt->eng.local[2]));
             ScreenResult rh, rf;
-            if (!world_to_screen(rt->eng.view, v3(e.head[0], e.head[1], e.head[2]),
-                                 rt->eng.view_layout, sw, sh, false, &rh)) continue;
-            if (!world_to_screen(rt->eng.view, v3(e.feet[0], e.feet[1], e.feet[2]),
-                                 rt->eng.view_layout, sw, sh, false, &rf)) continue;
+            bool have_screen = e.has_screen;
+            if (!have_screen) {
+                if (!world_to_screen(rt->eng.view, v3(e.head[0], e.head[1], e.head[2]),
+                                     rt->eng.view_layout, sw, sh, false, &rh)) continue;
+                if (!world_to_screen(rt->eng.view, v3(e.feet[0], e.feet[1], e.feet[2]),
+                                     rt->eng.view_layout, sw, sh, false, &rf)) continue;
+            } else {
+                rh.pos.x = e.scr_head[0]; rh.pos.y = e.scr_head[1];
+                rf.pos.x = e.scr_feet[0]; rf.pos.y = e.scr_feet[1];
+                rh.onscreen = rh.pos.x >= -40.0f && rh.pos.x <= sw + 40.0f &&
+                              rh.pos.y >= -40.0f && rh.pos.y <= sh + 40.0f &&
+                              rf.pos.y >= -40.0f && rf.pos.y <= sh + 40.0f;
+                rf.onscreen = rh.onscreen;
+            }
             if (!esp_visible(rh.onscreen && rf.onscreen, e.visible, dist, maxd,
                              enemy_only, is_enemy, ignore_vis)) continue;
 
@@ -173,6 +183,21 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                     [nm drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f,
                                                 b.box.y - sz.height - (c.feat[F_ESP_DISTANCE] ? 15.0f : 2.0f))
                      withAttributes:attrs];
+                }
+            }
+            if (c.feat[F_ESP_SKILLCD] && e.skill_cd_n > 0) {
+                float y = b.box.y + b.box.h + 2.0f;
+                for (int s = 0; s < e.skill_cd_n && s < 4; ++s) {
+                    if (!(e.skill_cd[s] > 0.05f)) continue;
+                    NSString* cd = [NSString stringWithFormat:@"%.0fs", e.skill_cd[s]];
+                    NSDictionary* attrs = @{
+                        NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold],
+                        NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.82 blue:0.25 alpha:1.0]
+                    };
+                    CGSize sz = [cd sizeWithAttributes:attrs];
+                    [cd drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f, y)
+                     withAttributes:attrs];
+                    y += 10.0f;
                 }
             }
         }
@@ -1439,9 +1464,7 @@ static void ts_ov_log(const char* fmt, ...) {
         static const int comboFids[2] = {F_HERO_COMBO, F_SKILL_SMART};
         [self addChecks:comboFids titles:@[@"Auto Combo", @"Smart Skill"] cols:2];
     } else if (tab == 1) { // ESP
-        [self addSliderTag:8 title:@"Fov Camera" min:80 max:160 value:(float)rt->cfg.cam_fov_pct
-                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d%%", v]; }];
-        [self addSliderTag:7 title:@"Scale UI" min:70 max:140 value:(float)rt->cfg.ui_scale_pct
+        [self addSliderTag:8 title:@"Camera Zoom" min:80 max:160 value:(float)rt->cfg.cam_fov_pct
                    display:^NSString*(int v) { return [NSString stringWithFormat:@"%.2fx", v / 100.0f]; }];
         [self addSubtabs:@[@"Player", @"Monster", @"Alert"]];
         if (subTab == 0) {
@@ -1537,8 +1560,6 @@ static void ts_ov_log(const char* fmt, ...) {
         [self addChecks:fids titles:@[@"Unlock Catalog"] cols:1];
         [self addNote:@"Catalog tools wire to the .nl_skin pack loader." color:TS_MUTED];
     } else { // Settings (8)
-        [self addSliderTag:7 title:@"Scale UI" min:70 max:140 value:(float)rt->cfg.ui_scale_pct
-                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%.2fx", v / 100.0f]; }];
         [self addPillRow:@"Streamer Mode" fid:F_STREAMER_MODE];
         [self addPillRow:@"Safe Mode" fid:F_SAFE_MODE];
         static const int fids[2] = {F_ANTICHEAT_BYPASS, F_SAFE_MODE};
