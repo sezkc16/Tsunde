@@ -292,10 +292,12 @@ static bool bind_game_classes(void) {
             if (class_field(k, "m_Transform", &o) || class_field(k, "m_Obj", &o)) sc += 15;
             if (sc > player_score) { player_score = sc; player = k; }
         }
-        if (str_has(cn, "LogicBattleManager") || strcmp(cn, "BattleManager") == 0) {
+        if (strcmp(cn, "LogicBattleManager") == 0 || strcmp(cn, "BattleManager") == 0 ||
+            str_has(cn, "LogicBattleManager")) {
             size_t o = 0;
-            int msc = 0;
+            int msc = strcmp(cn, "LogicBattleManager") == 0 ? 90 : 40;
             if (class_field(k, "m_LocalPlayer", &o)) msc = 100;
+            if (class_field(k, "m_bSameCampType", &o)) msc += 10;
             if (msc > manager_score) { manager_score = msc; manager = k; }
         }
     }
@@ -313,12 +315,14 @@ static bool bind_game_classes(void) {
     }
     if (!player) return false;
 
-    // Field bindings on the player class (first match wins).
+    // Field bindings on LogicFighter, names taken from the original dylib's
+    // Assembly-CSharp reflection strings (m_Hp, m_HpMax, m_HeroName, m_HeroId,
+    // m_szTeamName, m_Name, m_EntityCampType, m_Level, m_bVisible, ...).
     static const char* kHpNames[] = {"m_Hp", "m_iHp", "m_HpNow", "hp", "HP"};
     static const char* kHpMaxNames[] = {"m_HpMax", "m_iHpMax", "m_MaxHp", "mMaxHp", "maxHp"};
     static const char* kHeroIdNames[] = {"m_HeroId", "m_iOriginHeroId", "m_iHeroId", "m_HeroID", "m_uiHeroId"};
     static const char* kHeroNameNames[] = {"m_HeroName", "m_szHeroName", "m_Name", "m_szName", "m_PlayerName"};
-    static const char* kTeamNames[] = {"m_TeamName", "m_szTeamName"};
+    static const char* kTeamNames[] = {"m_szTeamName", "m_TeamName"};
     static const char* kCampNames[] = {"m_EntityCampType", "m_iCampType", "m_CampType", "m_iEntityCampType"};
 
     for (size_t i = 0; i < sizeof(kHpNames) / sizeof(kHpNames[0]) && !g_k.f_hp; ++i)
@@ -333,7 +337,8 @@ static bool bind_game_classes(void) {
         g_k.f_team_name = class_field(player, kTeamNames[i], &g_k.off_team_name);
     for (size_t i = 0; i < sizeof(kCampNames) / sizeof(kCampNames[0]) && !g_k.f_camp; ++i)
         g_k.f_camp = class_field(player, kCampNames[i], &g_k.off_camp);
-    (void)g_k.f_name;
+    g_k.f_name = class_field(player, "m_Name", &g_k.off_name);
+    if (!g_k.f_name) g_k.f_name = class_field(player, "m_Na", &g_k.off_name);
 
     blog("fields: hp=%d(%zu) hpmax=%d(%zu) heroId=%d(%zu) heroName=%d(%zu) team=%d(%zu) camp=%d(%zu)\n",
          g_k.f_hp ? 1 : 0, g_k.off_hp, g_k.f_hp_max ? 1 : 0, g_k.off_hp_max,
@@ -422,6 +427,12 @@ static void fill_one_entity(Il2CppObject* obj, const ps::Vec3& pos, bool is_loca
     if (g_k.f_hero_name) {
         Il2CppString* s = NULL;
         if (obj_read(obj, g_k.off_hero_name, (Il2CppObject**)&s) && s) {
+            u16_to_utf8(s->chars, s->length, e->name, ps::ENTITY_NAME_LEN);
+        }
+    }
+    if (e->name[0] == 0 && g_k.f_name) {
+        Il2CppString* s = NULL;
+        if (obj_read(obj, g_k.off_name, (Il2CppObject**)&s) && s) {
             u16_to_utf8(s->chars, s->length, e->name, ps::ENTITY_NAME_LEN);
         }
     }
