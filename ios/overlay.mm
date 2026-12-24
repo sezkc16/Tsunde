@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <mach/mach_time.h>
 #include <math.h>
 
 #include "ps_runtime.h"
@@ -30,12 +31,13 @@ static UIWindow* g_win = nil;
 #define TS_GREEN    [UIColor colorWithRed:0.349 green:0.902 blue:0.541 alpha:1.0]
 #define TS_RED      [UIColor colorWithRed:1.000 green:0.365 blue:0.424 alpha:1.0]
 
-static const int kTabCount = 8;
-static const char* kTabGlyphs[8] = {"\u25CE", "\u2316", "\u25C8", "\u25A6", "\u25C9", "\u25CD", "\u2662", "\u2726"};
-static const char* kTabTitles[8] = {"ESP", "Memory", "Room", "Minimap", "Stream", "Account", "Skins", "Settings"};
-static const char* kTabHeader[8] = {
+static const int kTabCount = 9;
+static const char* kTabGlyphs[9] = {"\u2726", "\u25CE", "\u2316", "\u25C8", "\u25A6", "\u25C9", "\u25CD", "\u2662", "\u2699"};
+static const char* kTabTitles[9] = {"Assist", "ESP", "Memory", "Room", "Minimap", "Stream", "Account", "Skins", "Settings"};
+static const char* kTabHeader[9] = {
+    "Aim assist + hero auto combo.",
     "Player, monster & alert overlays.",
-    "Aim assist, combo & skill automation.",
+    "Memory reads and offsets.",
     "Match telemetry and room state.",
     "Map radar and minimap overlays.",
     "Streamer privacy filters.",
@@ -43,6 +45,11 @@ static const char* kTabHeader[8] = {
     "Skin catalog and pack tools.",
     "Overlay scale, hotkey, config profile.",
 };
+
+// Ability button positions on screen (fractions of screen w/h). These target
+// the standard MLBB skill layout; FILL with the device's real coords if needed.
+static const float kSlotX[5] = {0.86f, 0.75f, 0.64f, 0.90f, 0.12f};
+static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
 
 // ---------------------------------------------------------------------------
 // ESP layer (non-interactive, draws every frame from runtime state)
@@ -541,7 +548,10 @@ static NSString* ts_lic_state_text(int st) {
     int builtInflight;
     int builtSub;
     int builtScale;
+    int builtHero;
+    int builtCombo;
     int subTab;
+    NSTimeInterval lastTouch;
     NSString* savedKey;
     UITextField* keyField;
 }
@@ -708,6 +718,9 @@ static NSString* ts_lic_state_text(int st) {
     builtInflight = -1;
     builtSub = -1;
     builtScale = -1;
+    builtHero = -1;
+    builtCombo = -1;
+    lastTouch = 0;
     subTab = 0;
     savedKey = @"";
 
@@ -743,29 +756,78 @@ static NSString* ts_lic_state_text(int st) {
     [self layoutMenu];
 }
 
+static double ts_mono_ms(void) {
+    static double scale = 0.0;
+    if (scale == 0.0) {
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        scale = 1e-6 * (double)tb.numer / (double)tb.denom;
+    }
+    return (double)mach_absolute_time() * scale;
+}
+
 - (void)tick:(CADisplayLink*)l {
-    (void)l;
     Runtime* rt = runtime();
-    int wantTab = rt->tab;
+    // ---- game bridge + assist (runs while menu is closed too) ----
+    static double lastMs = 0.0;
+    static double lastDragMs = 0.0;
+    double now = ts_mono_ms();
+    float dt = lastMs > 0.0 ? (float)((now - lastMs) * 0.001) : (float)l.duration;
+    if (dt < 0.0f) dt = 0.0f;
+    if (dt > 0.25f) dt = 0.25f;
+    lastMs = now;
+    {
+        CGRect sb = self.view.bounds;
+        ts_core_set_screen((float)sb.size.width, (float)sb.size.height);
+    }
+    ts_game_update(dt);
+    if (rt->lic_state == LIC_OK) {
+        int slot = -1, hold = 30;
+        float dx = 0.0f, dy = 0.0f;
+        int flags = ts_core_assist_step((long long)now, &slot, &hold, &dx, &dy);
+        if ((flags & 2) && slot >= 0 && slot < 5) {
+            CGRect b = self.view.bounds;
+            float px = b.size.width * kSlotX[slot];
+            float py = b.size.height * kSlotY[slot];
+            ts_touch_tap(px, py, (float)hold);
+        }
+        if (flags & 1) {
+            float mag = sqrtf(dx * dx + dy * dy);
+            if (mag > 2.0f && (now - lastDragMs) >= 100.0) {
+                lastDragMs = now;
+                CGRect b = self.view.bounds;
+                float cx = (float)b.size.width * 0.5f;
+                float cy = (float)b.size.height * 0.5f;
+                float md = 40.0f;
+                float sdx = dx, sdy = dy;
+                if (mag > md) { sdx = dx * (md / mag); sdy = dy * (md / mag); }
+                ts_touch_drag(cx, cy, sdx, sdy, 50.0f);
+            }
+        }
+    }
+
+    Runtime* r = runtime();
+    int wantTab = r->tab;
     if (wantTab < 0 || wantTab >= kTabCount) wantTab = 0;
-    if (rt->lic_state != LIC_OK) wantTab = 5;
-    rt->tab = wantTab;
+    if (r->lic_state != LIC_OK) wantTab = 6;
+    r->tab = wantTab;
 
     [self layoutMenu];
 
     for (int i = 0; i < kTabCount; ++i) {
         [navButtons[i] setActive:(wantTab == i)];
-        navButtons[i].enabled = (rt->lic_state == LIC_OK) || (i == 5);
-        navButtons[i].alpha = (rt->lic_state == LIC_OK || i == 5) ? 1.0 : 0.45;
+        navButtons[i].enabled = (r->lic_state == LIC_OK) || (i == 6);
+        navButtons[i].alpha = (r->lic_state == LIC_OK || i == 6) ? 1.0 : 0.45;
     }
     headerTitle.text = [NSString stringWithFormat:@"[%s]", kTabTitles[wantTab]];
-    menuPanel.hidden = (rt->menu_open == 0);
+    menuPanel.hidden = (r->menu_open == 0);
     [espView setNeedsDisplay];
 
-    if (rt->menu_open != 0 &&
-        (builtTab != wantTab || builtLic != (int)rt->lic_state ||
-         builtInflight != rt->lic_inflight || builtSub != subTab ||
-         builtScale != rt->cfg.ui_scale_pct)) {
+    if (r->menu_open != 0 &&
+        (builtTab != wantTab || builtLic != (int)r->lic_state ||
+         builtInflight != r->lic_inflight || builtSub != subTab ||
+         builtScale != r->cfg.ui_scale_pct ||
+         builtHero != r->hero_idx || builtCombo != r->auto_combo)) {
         [self rebuildContent];
     }
 }
@@ -773,7 +835,7 @@ static NSString* ts_lic_state_text(int st) {
 - (void)toggleTapped {
     Runtime* rt = runtime();
     if (rt->lic_state != LIC_OK) {
-        rt->tab = 5;
+        rt->tab = 6;
         rt->menu_open = 1;
         return;
     }
@@ -794,14 +856,32 @@ static NSString* ts_lic_state_text(int st) {
 - (void)navTapped:(TsundeNav*)b {
     Runtime* rt = runtime();
     int idx = (int)(b.tag - 100);
-    if (rt->lic_state != LIC_OK && idx != 5) return;
+    if (rt->lic_state != LIC_OK && idx != 6) return;
     rt->tab = idx;
     subTab = 0;
     [self rebuildContent];
 }
 
+- (void)heroTapped:(UIButton*)b {
+    int idx = (int)(b.tag - 200);
+    ts_core_hero_select(idx);
+    builtHero = -1;
+    [self rebuildContent];
+}
+
+- (void)comboToggleTapped {
+    Runtime* rt = runtime();
+    ts_core_auto_combo_set(rt->auto_combo ? 0 : 1);
+    builtCombo = -1;
+    [self rebuildContent];
+}
+
 - (void)pillChanged:(int)fid value:(int)v {
     ts_core_feature_set(fid, v);
+    if (fid == F_HERO_COMBO) {
+        ts_core_auto_combo_set(v);
+        builtCombo = -1;
+    }
 }
 
 - (void)sliderChangedTag:(int)tag value:(int)v {
@@ -976,6 +1056,61 @@ static NSString* ts_lic_state_text(int st) {
     [contentStack addArrangedSubview:wrap];
 }
 
+- (NSString*)comboPreview {
+    static const char* kSlotNames[5] = {"S1", "S2", "ULT", "AA", "REC"};
+    int n = ts_core_hero_step_count();
+    NSMutableArray<NSString*>* parts = [NSMutableArray array];
+    for (int i = 0; i < n && i < 8; ++i) {
+        int slot = 0, delay = 0;
+        if (ts_core_hero_step_get(i, &slot, &delay)) {
+            const char* nm = (slot >= 0 && slot < 5) ? kSlotNames[slot] : "?";
+            [parts addObject:[NSString stringWithUTF8String:nm]];
+        }
+    }
+    return [parts componentsJoinedByString:@" \u2192 "];
+}
+
+- (void)addHeroPicker {
+    Runtime* rt = runtime();
+    UIScrollView* hs = [[UIScrollView alloc] initWithFrame:CGRectZero];
+    hs.translatesAutoresizingMaskIntoConstraints = NO;
+    hs.showsHorizontalScrollIndicator = NO;
+    hs.alwaysBounceHorizontal = YES;
+    UIStackView* row = [[UIStackView alloc] initWithFrame:CGRectZero];
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.spacing = 6.0;
+    [hs addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:hs.contentLayoutGuide.leadingAnchor constant:2],
+        [row.trailingAnchor constraintEqualToAnchor:hs.contentLayoutGuide.trailingAnchor constant:-2],
+        [row.topAnchor constraintEqualToAnchor:hs.contentLayoutGuide.topAnchor constant:2],
+        [row.bottomAnchor constraintEqualToAnchor:hs.contentLayoutGuide.bottomAnchor constant:-2],
+        [row.heightAnchor constraintEqualToAnchor:hs.frameLayoutGuide.heightAnchor constant:-4],
+    ]];
+    int n = ts_core_hero_count();
+    for (int i = 0; i < n; ++i) {
+        const char* nm = ts_core_hero_name(i);
+        UIButton* chip = [UIButton buttonWithType:UIButtonTypeCustom];
+        chip.translatesAutoresizingMaskIntoConstraints = NO;
+        chip.tag = 200 + i;
+        [chip setTitle:[NSString stringWithUTF8String:nm] forState:UIControlStateNormal];
+        chip.titleLabel.font = [UIFont systemFontOfSize:11.0 weight:UIFontWeightSemibold];
+        chip.layer.cornerRadius = 7.0;
+        chip.layer.borderWidth = 1.0;
+        BOOL sel = (i == rt->hero_idx);
+        chip.backgroundColor = sel ? TS_ACCENT2 : TS_ROW;
+        chip.layer.borderColor = (sel ? TS_ACCENT : TS_LINE).CGColor;
+        [chip setTitleColor:(sel ? [UIColor whiteColor] : TS_MUTED) forState:UIControlStateNormal];
+        [chip addTarget:self action:@selector(heroTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [chip.heightAnchor constraintEqualToConstant:28].active = YES;
+        [chip.widthAnchor constraintGreaterThanOrEqualToConstant:64].active = YES;
+        [row addArrangedSubview:chip];
+    }
+    [contentStack addArrangedSubview:hs];
+    [hs.heightAnchor constraintEqualToConstant:34].active = YES;
+}
+
 - (void)rebuildContent {
     Runtime* rt = runtime();
     builtTab = rt->tab;
@@ -983,6 +1118,8 @@ static NSString* ts_lic_state_text(int st) {
     builtInflight = rt->lic_inflight;
     builtSub = subTab;
     builtScale = rt->cfg.ui_scale_pct;
+    builtHero = rt->hero_idx;
+    builtCombo = rt->auto_combo;
 
     for (UIView* v in [contentStack.arrangedSubviews copy]) {
         [contentStack removeArrangedSubview:v];
@@ -991,11 +1128,33 @@ static NSString* ts_lic_state_text(int st) {
     keyField = nil;
 
     int tab = rt->tab;
-    if (rt->lic_state != LIC_OK) tab = 5;
+    if (rt->lic_state != LIC_OK) tab = 6;
 
     [contentStack addArrangedSubview:[self infoCard:tab]];
 
-    if (tab == 0) { // ESP
+    if (tab == 0) { // Assist
+        [self addPillRow:@"Aim Assist" fid:F_AIM_ENABLE];
+        [self addSliderTag:1 title:@"FOV Radius" min:20 max:500 value:(float)rt->cfg.aim_fov
+                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d px", v]; }];
+        [self addSliderTag:2 title:@"Smoothing" min:1 max:100 value:(float)rt->cfg.aim_smooth
+                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d%%", v]; }];
+        [self addSliderTag:3 title:@"Max Distance" min:5 max:300 value:(float)rt->cfg.aim_max_dist
+                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d m", v]; }];
+        static const int aimFids[2] = {F_AIM_VISIBLE_ONLY, F_AIM_SILENT};
+        [self addChecks:aimFids titles:@[@"Visible Only", @"Silent Aim"] cols:2];
+        [self addNote:@"Hero" color:[UIColor whiteColor]];
+        [self addHeroPicker];
+        [self addPillRow:@"Auto Combo" fid:F_HERO_COMBO];
+        int mode = ts_core_hero_mode(rt->hero_idx);
+        NSString* modeTxt = mode == HM_AUTO_SWORD ? @"Loop · auto sword weave" :
+                            (mode == HM_AUTO_FIRE ? @"Loop · auto fire + skills" : @"One-shot combo · press again to repeat");
+        [self addNote:modeTxt color:TS_ACCENT];
+        [self addNote:[NSString stringWithFormat:@"Combo: %@", [self comboPreview]] color:TS_TXT];
+        [self addSliderTag:6 title:@"Combo Delay" min:20 max:400 value:(float)rt->cfg.combo_delay_ms
+                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d ms", v]; }];
+        static const int comboFids[2] = {F_HERO_COMBO, F_SKILL_SMART};
+        [self addChecks:comboFids titles:@[@"Auto Combo", @"Smart Skill"] cols:2];
+    } else if (tab == 1) { // ESP
         [self addSliderTag:8 title:@"Fov Camera" min:80 max:160 value:(float)rt->cfg.cam_fov_pct
                    display:^NSString*(int v) { return [NSString stringWithFormat:@"%d%%", v]; }];
         [self addSliderTag:7 title:@"Scale UI" min:70 max:140 value:(float)rt->cfg.ui_scale_pct
@@ -1020,42 +1179,28 @@ static NSString* ts_lic_state_text(int st) {
             [self addPillRow:@"Alert ESP" fid:F_ESP_ALERT];
             [self addNote:@"Alert flashes when an enemy enters your aim radius." color:TS_MUTED];
         }
-    } else if (tab == 1) { // Memory (combat)
-        [self addSliderTag:1 title:@"FOV Radius" min:20 max:500 value:(float)rt->cfg.aim_fov
-                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d px", v]; }];
-        [self addSliderTag:2 title:@"Smoothing" min:1 max:100 value:(float)rt->cfg.aim_smooth
-                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d%%", v]; }];
-        [self addSliderTag:3 title:@"Max Distance" min:5 max:300 value:(float)rt->cfg.aim_max_dist
-                   display:^NSString*(int v) { return [NSString stringWithFormat:@"%d m", v]; }];
-        [self addSubtabs:@[@"Combat", @"Hero"]];
-        if (subTab == 0) {
-            [self addPillRow:@"Aim Assist" fid:F_AIM_ENABLE];
-            static const int fids[2] = {F_AIM_VISIBLE_ONLY, F_AIM_SILENT};
-            [self addChecks:fids titles:@[@"Visible Only", @"Silent Aim"] cols:2];
-        } else {
-            [self addPillRow:@"Hero Combo" fid:F_HERO_COMBO];
-            static const int fids[2] = {F_HERO_COMBO, F_SKILL_SMART};
-            [self addChecks:fids titles:@[@"Hero Combo", @"Smart Skill"] cols:2];
-            [self addSliderTag:6 title:@"Combo Delay" min:20 max:400 value:(float)rt->cfg.combo_delay_ms
-                       display:^NSString*(int v) { return [NSString stringWithFormat:@"%d ms", v]; }];
-        }
-    } else if (tab == 2) { // Room
+    } else if (tab == 2) { // Memory
+        [self addPillRow:@"Map Radar" fid:F_MAP_RADAR];
+        static const int fids[2] = {F_ESP_ENEMY_ONLY, F_ESP_IGNORE_VISIBLE};
+        [self addChecks:fids titles:@[@"Enemy Only", @"Ignore Visibility"] cols:2];
+        [self addNote:@"Memory bridge: offsets in ios/offsets.h; zero = read disabled." color:TS_MUTED];
+    } else if (tab == 3) { // Room
         [self addPillRow:@"Map Radar" fid:F_MAP_RADAR];
         static const int fids[2] = {F_ESP_ENEMY_ONLY, F_ESP_IGNORE_VISIBLE};
         [self addChecks:fids titles:@[@"Enemy Only", @"Ignore Visibility"] cols:2];
         [self addNote:@"Room telemetry hooks attach once game offsets resolve." color:TS_MUTED];
-    } else if (tab == 3) { // Minimap
+    } else if (tab == 4) { // Minimap
         [self addPillRow:@"Map Radar" fid:F_MAP_RADAR];
         static const int fids[1] = {F_MAP_RADAR};
         [self addChecks:fids titles:@[@"Radar Overlay"] cols:1];
         [self addNote:@"Radar draws enemy positions on the minimap layer." color:TS_MUTED];
-    } else if (tab == 4) { // Stream
+    } else if (tab == 5) { // Stream
         [self addPillRow:@"Streamer Mode" fid:F_STREAMER_MODE];
         [self addPillRow:@"Safe Mode" fid:F_SAFE_MODE];
         static const int fids[2] = {F_STREAMER_MODE, F_SAFE_MODE};
         [self addChecks:fids titles:@[@"Streamer Mode", @"Safe Mode"] cols:2];
         [self addNote:@"Streamer hides names; Safe Mode keeps hooks read-only." color:TS_MUTED];
-    } else if (tab == 5) { // Account / license
+    } else if (tab == 6) { // Account / license
         UIColor* col = (rt->lic_state == LIC_OK) ? TS_GREEN : TS_RED;
         [self addNote:ts_lic_state_text(rt->lic_state) color:col];
         if (rt->lic_info.message[0] != 0)
@@ -1098,12 +1243,12 @@ static NSString* ts_lic_state_text(int st) {
         }
         [self addNote:@"POST /api/validate → expires_at, duration_days, sig" color:TS_MUTED];
         [self addNote:@"Device ID: IDFV · cached for offline grace until expiry" color:TS_DIM];
-    } else if (tab == 6) { // Skins
+    } else if (tab == 7) { // Skins
         [self addPillRow:@"Skin Unlock" fid:F_SKIN_UNLOCK];
         static const int fids[1] = {F_SKIN_UNLOCK};
         [self addChecks:fids titles:@[@"Unlock Catalog"] cols:1];
         [self addNote:@"Catalog tools wire to the .nl_skin pack loader." color:TS_MUTED];
-    } else { // Settings
+    } else { // Settings (8)
         [self addSliderTag:7 title:@"Scale UI" min:70 max:140 value:(float)rt->cfg.ui_scale_pct
                    display:^NSString*(int v) { return [NSString stringWithFormat:@"%.2fx", v / 100.0f]; }];
         [self addPillRow:@"Streamer Mode" fid:F_STREAMER_MODE];

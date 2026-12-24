@@ -107,3 +107,105 @@ extern "C" int ts_patch_restore(TsPatch* p) {
     p->applied = 0;
     return 1;
 }
+
+// ---------------------------------------------------------------------------
+// Game bridge. Offsets are FILL values from ios/offsets.h; while they are zero
+// the engine stays not-ready and nothing touches the game.
+// ---------------------------------------------------------------------------
+#include "../core/ps_runtime.h"
+
+namespace {
+
+template <typename T>
+inline bool rd(unsigned long long addr, T* out) {
+    if (!addr || !out) return false;
+    return ts_read_mem(addr, out, sizeof(T)) == (long)sizeof(T);
+}
+
+inline bool bridge_ready() {
+    return ts::off::kOffViewMatrix && ts::off::kOffEntityList &&
+           ts::off::kOffEntityCount && ts::off::kOffEntStride &&
+           ts::off::kOffEntPosX && ts::off::kOffEntHp && ts::off::kOffEntTeam &&
+           ts::off::kOffLocalHero;
+}
+
+void bridge_fill_entities(unsigned long long base, ps::Engine* eng) {
+    unsigned long long list_addr = 0;
+    int count = 0;
+    if (!rd(base + ts::off::kOffEntityList, &list_addr) || !list_addr) return;
+    if (!rd(base + ts::off::kOffEntityCount, &count) || count <= 0) return;
+    if (count > ps::MAX_ENTITIES) count = ps::MAX_ENTITIES;
+    int out = 0;
+    for (int i = 0; i < count; ++i) {
+        unsigned long long ent = list_addr + (unsigned long long)i * ts::off::kOffEntStride;
+        ps::Entity e;
+        memset(&e, 0, sizeof(e));
+        if (!rd(ent + ts::off::kOffEntPosX, &e.feet[0])) continue;
+        if (!rd(ent + ts::off::kOffEntPosY, &e.feet[1])) continue;
+        if (!rd(ent + ts::off::kOffEntPosZ, &e.feet[2])) continue;
+        if (!rd(ent + ts::off::kOffEntHp, &e.hp)) continue;
+        if (!rd(ent + ts::off::kOffEntTeam, &e.team)) continue;
+        if (ts::off::kOffEntMaxHp) rd(ent + ts::off::kOffEntMaxHp, &e.max_hp);
+        if (ts::off::kOffEntHeroId) rd(ent + ts::off::kOffEntHeroId, &e.hero_id);
+        if (ts::off::kOffEntVisible) {
+            unsigned char vis = 0;
+            if (rd(ent + ts::off::kOffEntVisible, &vis)) e.visible = vis != 0;
+        }
+        float head_h = 1.8f;
+        if (ts::off::kOffEntHeadZ) {
+            float h = 0.0f;
+            if (rd(ent + ts::off::kOffEntHeadZ, &h) && h > 0.1f && h < 10.0f) head_h = h;
+        }
+        e.head[0] = e.feet[0];
+        e.head[1] = e.feet[1];
+        e.head[2] = e.feet[2] + head_h;
+        e.valid = true;
+        if (!e.max_hp) e.max_hp = e.hp > 0 ? e.hp : 1;
+        if (e.hero_id > 0 && e.hero_id <= ps::HERO_COUNT) {
+            const char* nm = ps::hero_defs()[e.hero_id - 1].name;
+            strncpy(e.name, nm, ps::ENTITY_NAME_LEN - 1);
+        }
+        eng->ents[out++] = e;
+    }
+    eng->ent_count = out;
+}
+
+} // namespace
+
+extern "C" void ts_assist_start(void) {
+    // First call only: resolve base and arm the bridge. Zero offsets = no-op.
+    if (!bridge_ready()) return;
+    unsigned long long base = ts_find_image_base(ts::off::kGameImage);
+    if (!base) return;
+    ps::runtime()->eng.image_base = base;
+    ps::runtime()->eng.slide = base;
+}
+
+extern "C" void ts_game_update(float dt) {
+    (void)dt;
+    ps::Runtime* rt = ps::runtime();
+    if (!bridge_ready()) { rt->eng.game_ready = false; return; }
+    unsigned long long base = rt->eng.image_base;
+    if (!base) base = ts_find_image_base(ts::off::kGameImage);
+    if (!base) { rt->eng.game_ready = false; return; }
+    rt->eng.image_base = base;
+
+    float view[16];
+    if (!rd(base + ts::off::kOffViewMatrix, view)) { rt->eng.game_ready = false; return; }
+    memcpy(rt->eng.view, view, sizeof(view));
+    rt->eng.view_layout = ts::off::kViewMatrixLayout;
+
+    unsigned long long local = 0;
+    if (rd(base + ts::off::kOffLocalHero, &local) && local) {
+        float lx = 0.0f, ly = 0.0f, lz = 0.0f;
+        if (rd(local + ts::off::kOffLocalPosX, &lx) &&
+            rd(local + ts::off::kOffLocalPosY, &ly) &&
+            rd(local + ts::off::kOffLocalPosZ, &lz)) {
+            rt->eng.local[0] = lx;
+            rt->eng.local[1] = ly;
+            rt->eng.local[2] = lz;
+        }
+    }
+    bridge_fill_entities(base, &rt->eng);
+    rt->eng.game_ready = rt->eng.ent_count > 0;
+}

@@ -5,6 +5,7 @@
 #include "ps_config.h"
 #include "ps_license.h"
 #include "ps_math.h"
+#include "ps_heroes.h"
 
 namespace ps {
 
@@ -43,9 +44,18 @@ struct Runtime {
     LicenseInfo   lic_info;
     LicenseState  lic_state;
     int           menu_open;
-    int           tab;          // 0 Combat, 1 Visuals, 2 Misc, 3 License
+    int           tab;          // 0 Assist, 1 ESP, 2 Memory, 3 Room, 4 Minimap, 5 Stream, 6 Account, 7 Skins, 8 Settings
     int           lic_inflight;
     int           overlay_ready;
+    // Assist
+    int           hero_idx;     // index into ps::hero_defs()
+    int           auto_combo;   // hero auto combo armed
+    Combo         combo;
+    ComboState    combo_state;
+    i64           now_ms;
+    int           aim_target;   // entity index under aim, -1 none
+    float         aim_dx;       // smoothed drag delta for touch injection
+    float         aim_dy;
 };
 
 Runtime* runtime();
