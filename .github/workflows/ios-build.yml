@@ -27,43 +27,53 @@ jobs:
           echo "SDK=$SDK"
           xcrun --sdk iphoneos --show-sdk-version
           mkdir -p build
-          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+          clang++ -std=c++17 -O2 -fno-exceptions -fno-rtti \
             -target arm64-apple-ios14.0 \
             -isysroot "$SDK" \
             -miphoneos-version-min=14.0 \
             -arch arm64 \
             -I core -I third_party/imgui -I third_party/imgui/backends \
             -c core/ps_core_impl.cpp -o build/ps_core_impl.o
-          clang -std=c++17 -O2 -target arm64-apple-ios14.0 -isysroot "$SDK" \
-            -arch arm64 -I core -c ios/hooks.cpp -o build/hooks.o
-          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
-            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+            -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
+            -c ios/hooks.cpp -o build/hooks.o
+          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+            -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
             -c ios/entry.mm -o build/entry.o
-          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
-            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+            -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
             -c ios/overlay.mm -o build/overlay.o
-          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
-            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
+          clang++ -std=c++17 -O2 -fobjc-arc -fno-exceptions -fno-rtti \
+            -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
             -c ios/license.mm -o build/license.o
-          clang++ -std=c++17 -O2 -target arm64-apple-ios14.0 -isysroot "$SDK" \
-            -arch arm64 -I core -I third_party/imgui -I third_party/imgui/backends \
-            -dynamiclib -install_name @executable_path/Frameworks/MyMod.dylib \
-            -o build/MyMod.dylib \
+          clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
+            -miphoneos-version-min=14.0 -arch arm64 \
+            -I core -I third_party/imgui -I third_party/imgui/backends \
+            -dynamiclib -install_name @executable_path/Frameworks/Tsunde.dylib \
+            -o build/Tsunde.dylib \
             build/ps_core_impl.o build/hooks.o build/entry.o build/overlay.o build/license.o \
             -framework Foundation -framework UIKit -framework Metal -framework QuartzCore \
-            -framework CoreGraphics -Wl,-fixup_chains
-          ldid -S build/MyMod.dylib
-          ls -la build/MyMod.dylib
+            -framework CoreGraphics
+          ldid -S build/Tsunde.dylib
+          ls -la build/Tsunde.dylib
 
       - name: Verify dylib
         run: |
-          otool -L build/MyMod.dylib || true
-          otool -hv build/MyMod.dylib || true
-          nm -cgU build/MyMod.dylib | head -30 || true
-          codesign -dv build/MyMod.dylib 2>&1 || true
+          otool -L build/Tsunde.dylib || true
+          otool -hv build/Tsunde.dylib || true
+          nm -cgU build/Tsunde.dylib | head -30 || true
+          codesign -dv build/Tsunde.dylib 2>&1 || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MyMod.dylib
-          path: build/MyMod.dylib
+          name: Tsunde.dylib
+          path: build/Tsunde.dylib
