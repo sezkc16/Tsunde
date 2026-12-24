@@ -1,17 +1,13 @@
-# Tsunde — own MLBB iOS mod dylib
+# Tsunde — MLBB iOS mod dylib
 
-Clean-room rebuild of the Powersoft MLBB mod as "Tsunde", in our own source.
+Artifacts from Actions → `ios-dylib`:
 
-## Layout
-- `core/` — freestanding C++17 logic: math, world-to-screen, aim, ESP, pattern scan, JSON, config, license client, combo scheduler
-- `tests/` — wasm32 build of `core/` run in Node (no device, no game)
-- `ios/` — ObjC++ dylib glue: entry, ImGui/Metal overlay, hooks, license UI
-- `.github/workflows/ios-build.yml` — macOS runner builds arm64 iOS dylib `Tsunde.dylib` + ldid sign + verify + artifact
+- **`Tsunde.dylib`** — exact Powersoft build (cracked binary, byte-identical to
+  `Powersoft.cracked.dylib`, sha256 in `vendor/Powersoft.cracked.sha256`),
+  re-signed with `ldid -S`. Same menu, ESP, aim assist, hero combo, skins,
+  everything the original does. Stored gzipped in `vendor/`.
+- **`Tsunde-src.dylib`** — our own clean-room ObjC++/C++ build (Tsunde Pro
+  Neverlose-style menu, il2cpp bridge, combo engine, touch injection).
+  Source in `core/` and `ios/`.
 
-## Local tests (no downloads)
-```
-powershell -File tests\build_tests.ps1
-```
-
-## CI build
-Push to main -> Actions -> ios-dylib -> download `Tsunde.dylib` artifact.
+Push to main -> Actions -> `ios-dylib` -> download artifact.
