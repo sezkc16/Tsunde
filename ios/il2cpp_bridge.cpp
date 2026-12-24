@@ -111,11 +111,15 @@ static const Il2CppField* class_field(Il2CppClass* k, const char* name, size_t* 
     if (n == 0 || n > 256) return NULL;
     const Il2CppField* fields = g_b.class_get_fields(k, NULL);
     if (!fields) return NULL;
+    // FieldInfo is 8 bytes on 64-bit il2cpp; stride by pointer size and pass
+    // each opaque entry straight back to the il2cpp accessors.
+    size_t stride = sizeof(void*);
     for (size_t i = 0; i < n; ++i) {
-        const char* fn = g_b.field_get_name(&fields[i]);
+        const Il2CppField* f = (const Il2CppField*)((const char*)fields + i * stride);
+        const char* fn = g_b.field_get_name(f);
         if (fn && strcmp(fn, name) == 0) {
-            if (off) *off = g_b.field_get_offset(&fields[i]);
-            return &fields[i];
+            if (off) *off = g_b.field_get_offset(f);
+            return f;
         }
     }
     return NULL;
@@ -405,7 +409,7 @@ static int read_int_field(Il2CppObject* obj, const Il2CppField* f, size_t off) {
     return iv;
 }
 
-static void fill_one_entity(Il2CppObject* obj, const ps::Vec3& pos, bool is_local,
+static void fill_one_entity(Il2CppObject* obj, const Vec3& pos, bool is_local,
                             int camp, ps::Entity* e) {
     memset(e, 0, sizeof(*e));
     e->valid = true;
