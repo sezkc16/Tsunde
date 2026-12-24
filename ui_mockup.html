@@ -2,214 +2,269 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tsunde — menu mockup</title>
+<title>Tsunde — Neverlose-style sidebar menu mockup</title>
 <style>
   :root{
     --accent:#5c9eff;
+    --accent-soft:rgba(92,158,255,.14);
     --accent-dim:#8cb8ff;
-    --panel:#0e0f16;
-    --panel-border:#333a52;
-    --row:#151824;
-    --track:#383838;
-    --txt:#ebedf5;
-    --muted:#8a8f9f;
+    --panel:#0b0d14;
+    --panel-2:#10131d;
+    --border:#242a3d;
+    --row:#151927;
+    --track:#2a2f42;
+    --txt:#e9ecf5;
+    --muted:#7f8598;
     --green:#59e68a;
-    --red:#ff7366;
+    --red:#ff5d6c;
+    --amber:#ffb020;
   }
   *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
   body{
-    margin:0; min-height:100vh; background:
-      radial-gradient(1200px 800px at 70% 30%, #27324d 0%, #12172a 45%, #070a12 100%);
+    margin:0; min-height:100vh; padding:32px 16px 60px;
+    background:radial-gradient(1200px 800px at 70% 30%, #27324d 0%, #12172a 45%, #070a12 100%);
     font-family:-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif; color:var(--txt);
-    display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:44px; padding:32px 16px 60px;
+    display:flex; flex-direction:column; align-items:center; gap:44px;
   }
+  .cap-h{font-size:16px;font-weight:700;color:#dfe6ff;text-align:center}
+  .cap-h small{display:block;font-weight:400;color:#7c8294;font-size:12px;margin-top:6px}
   .phone{
-    position:relative; width:390px; height:844px; border-radius:44px;
+    position:relative; width:390px; height:710px; border-radius:30px; flex:0 0 auto;
     background:linear-gradient(160deg,#2a3350,#0c101d 60%);
     box-shadow:0 40px 80px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.08);
-    overflow:hidden; flex:0 0 auto;
+    overflow:hidden;
   }
-  .phone:before{ /* fake game frame behind overlay */
+  .phone:before{
     content:""; position:absolute; inset:0;
     background:
       radial-gradient(400px 260px at 30% 75%, rgba(92,158,255,.12), transparent 70%),
       radial-gradient(500px 300px at 80% 20%, rgba(255,120,80,.08), transparent 70%);
   }
-  .notch{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:120px;height:30px;border-radius:18px;background:#05070c;z-index:5}
   .toggle{
-    position:absolute; left:14px; top:84px; width:46px; height:46px; border-radius:12px;
+    position:absolute; left:14px; top:16px; width:46px; height:46px; border-radius:12px;
     background:rgba(15,17,26,.88); border:1px solid rgba(92,158,255,.9);
     color:var(--accent-dim); font-weight:800; font-size:20px; display:flex; align-items:center; justify-content:center;
-    z-index:6;
+    z-index:8;
   }
-  .panel{
-    position:absolute; left:30px; top:70px; width:330px; height:470px;
-    background:rgba(14,15,22,.96); border:1px solid var(--panel-border); border-radius:16px;
-    box-shadow:0 8px 18px rgba(0,0,0,.5); overflow:hidden; z-index:4;
-    display:flex; flex-direction:column;
+  /* ---------- Neverlose-style window: sidebar left, content right ---------- */
+  .win{
+    position:absolute; left:14px; right:14px; top:74px; bottom:14px;
+    background:rgba(11,13,20,.97); border:1px solid var(--border); border-radius:16px;
+    box-shadow:0 18px 40px rgba(0,0,0,.55);
+    display:flex; overflow:hidden; z-index:4;
   }
-  .head{position:relative; padding:12px 16px 0}
-  .brand{font-size:20px; font-weight:800; color:#8cb8ff; letter-spacing:.5px}
-  .ver{position:absolute; right:16px; top:18px; font-size:12px; color:#808080}
-  .tabs{display:flex; margin:12px 12px 0; padding:2px; border-radius:8px; background:#191c26; gap:2px}
-  .tabs div{
-    flex:1; text-align:center; font-size:12px; padding:7px 0; border-radius:6px; color:#c8ccd8;
+  .side{
+    width:96px; flex:0 0 96px; background:var(--panel-2);
+    border-right:1px solid var(--border); display:flex; flex-direction:column;
+    padding:12px 8px 10px;
   }
-  .tabs div.on{background:var(--accent); color:#fff; font-weight:700}
-  .scroll{flex:1; overflow:hidden; padding:4px 0 10px}
-  .sec{font-size:12px; font-weight:800; color:#8cb8ff; padding:12px 14px 4px; letter-spacing:.4px}
-  .row{
+  .logo{
+    font-size:15px; font-weight:900; letter-spacing:1.2px; color:var(--accent);
+    text-align:center; padding:2px 0 10px;
+  }
+  .logo small{display:block;font-size:9px;font-weight:600;color:var(--muted);letter-spacing:2px;margin-top:2px}
+  .nav{display:flex; flex-direction:column; gap:4px; flex:1}
+  .nav .item{
+    display:flex; align-items:center; gap:8px; padding:9px 9px; border-radius:9px;
+    font-size:12px; font-weight:600; color:var(--muted); position:relative;
+  }
+  .nav .item .ic{width:16px;height:16px;flex:0 0 16px;opacity:.85}
+  .nav .item.on{
+    background:var(--accent-soft); color:#fff;
+  }
+  .nav .item.on:before{
+    content:""; position:absolute; left:-8px; top:7px; bottom:7px; width:3px;
+    border-radius:0 3px 3px 0; background:var(--accent);
+  }
+  .nav .item.on .ic{opacity:1}
+  .side-foot{
+    font-size:9px; color:var(--muted); text-align:center; padding-top:8px;
+    border-top:1px solid var(--border); line-height:1.5;
+  }
+  .main{flex:1; min-width:0; display:flex; flex-direction:column}
+  .top{
     display:flex; align-items:center; justify-content:space-between;
-    padding:0 14px; height:44px; font-size:14px;
+    padding:12px 14px 10px; border-bottom:1px solid var(--border);
   }
-  .row span{color:var(--txt)}
-  .sw{width:51px;height:31px;border-radius:16px;background:#3a3d48;position:relative;flex:0 0 auto;transition:.15s}
-  .sw:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.35);transition:.15s}
+  .top .title{font-size:14px; font-weight:800; letter-spacing:.3px}
+  .top .who{font-size:10px; color:var(--muted)}
+  .top .who b{color:var(--green); font-weight:700}
+  .body{flex:1; overflow:hidden; padding:4px 0 8px}
+  .sec{
+    font-size:10px; font-weight:800; letter-spacing:.9px; text-transform:uppercase;
+    color:var(--accent-dim); padding:10px 14px 4px;
+  }
+  .row{display:flex; align-items:center; justify-content:space-between; padding:0 14px; height:38px; font-size:13px}
+  .sw{width:44px;height:26px;border-radius:14px;background:#2b3044;position:relative;flex:0 0 auto}
+  .sw:after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.35)}
   .sw.on{background:var(--accent)}
-  .sw.on:after{left:22px}
-  .slider{padding:6px 14px 10px}
-  .sl-head{display:flex; justify-content:space-between; align-items:center; font-size:14px}
-  .sl-val{font-size:13px; font-weight:800; color:#8cb8ff}
-  .sl-track{margin-top:8px; height:4px; border-radius:2px; background:var(--track); position:relative}
+  .sw.on:after{left:20px}
+  .slider{padding:5px 14px 8px}
+  .sl-head{display:flex; justify-content:space-between; font-size:13px}
+  .sl-val{font-size:12px; font-weight:800; color:var(--accent-dim)}
+  .sl-track{margin-top:7px; height:4px; border-radius:2px; background:var(--track); position:relative}
   .sl-fill{position:absolute; left:0; top:0; height:4px; border-radius:2px; background:var(--accent)}
-  .sl-knob{position:absolute; top:-8px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.5); transform:translateX(-50%)}
-  .note{font-size:13px; padding:6px 14px; line-height:1.35}
-  .field{
-    margin:10px 14px 4px; height:38px; border-radius:8px; background:#191c26; color:#fff;
-    display:flex; align-items:center; padding:0 10px; font-size:14px;
-  }
-  .field.ph{color:#6f7484}
-  .btn{
-    margin:8px 14px 4px; height:40px; border-radius:8px; background:var(--accent);
-    color:#fff; font-weight:800; font-size:15px; display:flex; align-items:center; justify-content:center;
-  }
-  .caption{margin-top:14px; text-align:center; font-size:12px; color:#7c8294; width:390px}
-  .wrap{display:flex; flex-direction:column; align-items:center}
-  .cap-h{font-size:16px;font-weight:700;color:#dfe6ff;margin-bottom:22px;text-align:center}
-  .cap-h small{display:block;font-weight:400;color:#7c8294;font-size:12px;margin-top:6px}
-  /* game-ish HUD vfx so the overlay reads right */
-  .fps{position:absolute; right:16px; top:16px; font-size:11px; color:#9fb0d0; z-index:3}
+  .sl-knob{position:absolute; top:-7px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.5); transform:translateX(-50%)}
+  .note{font-size:12px; padding:5px 14px; line-height:1.4; color:var(--muted)}
+  .field{margin:8px 14px 4px; height:36px; border-radius:8px; background:var(--row); color:#fff; display:flex; align-items:center; padding:0 10px; font-size:13px}
+  .field.ph{color:#5f6478}
+  .btn{margin:8px 14px 4px; height:38px; border-radius:8px; background:var(--accent); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center}
+  .key{font-size:10px; color:var(--muted); padding:2px 14px 8px}
+  .key b{color:#c7cde0; background:var(--row); border:1px solid var(--border); border-radius:4px; padding:1px 5px; font-weight:700}
+  /* ESP preview bits */
+  .espbox{position:absolute; z-index:2}
+  .fps{position:absolute; right:16px; top:22px; font-size:11px; color:#9fb0d0; z-index:3}
 </style>
 </head>
 <body>
 
-<div class="wrap">
-  <div class="cap-h">Combat tab — AIM + HERO<small>render: overlay.mm · 330×470 panel · dark theme · blue accent</small></div>
+<div>
+  <div class="cap-h">Combat — sidebar left, content right (Neverlose layout)<small>96px sidebar · icons + labels · active item accent bar · header shows license user</small></div>
   <div class="phone">
-    <div class="notch"></div>
     <div class="fps">60 fps</div>
     <div class="toggle">T</div>
-    <div class="panel">
-      <div class="head">
-        <div class="brand">TSUNDE</div>
-        <div class="ver">v1.0</div>
+    <div class="win">
+      <div class="side">
+        <div class="logo">TSUNDE<small>MOD</small></div>
+        <div class="nav">
+          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
+        </div>
+        <div class="side-foot">INSERT<br>toggle</div>
       </div>
-      <div class="tabs">
-        <div class="on">Combat</div><div>Visuals</div><div>Misc</div><div>License</div>
-      </div>
-      <div class="scroll">
-        <div class="sec">AIM</div>
-        <div class="row"><span>Aim Assist</span><div class="sw on"></div></div>
-        <div class="row"><span>Visible Check Only</span><div class="sw on"></div></div>
-        <div class="row"><span>Silent Aim</span><div class="sw"></div></div>
-        <div class="slider">
-          <div class="sl-head"><span>FOV Radius (px)</span><span class="sl-val">220</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:41.6%"></div><div class="sl-knob" style="left:41.6%"></div></div>
+      <div class="main">
+        <div class="top">
+          <div class="title">COMBAT</div>
+          <div class="who">user <b>tsunde</b></div>
         </div>
-        <div class="slider">
-          <div class="sl-head"><span>Smoothing (%)</span><span class="sl-val">35</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:34.3%"></div><div class="sl-knob" style="left:34.3%"></div></div>
-        </div>
-        <div class="slider">
-          <div class="sl-head"><span>Max Distance (m)</span><span class="sl-val">60</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:18.6%"></div><div class="sl-knob" style="left:18.6%"></div></div>
-        </div>
-        <div class="sec">HERO</div>
-        <div class="row"><span>Hero Combo</span><div class="sw"></div></div>
-        <div class="row"><span>Smart Skill</span><div class="sw"></div></div>
-        <div class="slider">
-          <div class="sl-head"><span>Combo Delay (ms)</span><span class="sl-val">80</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:15.8%"></div><div class="sl-knob" style="left:15.8%"></div></div>
+        <div class="body">
+          <div class="sec">Aim assist</div>
+          <div class="row"><span>Aim Assist</span><div class="sw on"></div></div>
+          <div class="row"><span>Visible Check Only</span><div class="sw on"></div></div>
+          <div class="row"><span>Silent Aim</span><div class="sw"></div></div>
+          <div class="slider">
+            <div class="sl-head"><span>FOV Radius (px)</span><span class="sl-val">220</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:46%"></div><div class="sl-knob" style="left:46%"></div></div>
+          </div>
+          <div class="slider">
+            <div class="sl-head"><span>Smoothing (%)</span><span class="sl-val">35</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:34%"></div><div class="sl-knob" style="left:34%"></div></div>
+          </div>
+          <div class="slider">
+            <div class="sl-head"><span>Max Distance (m)</span><span class="sl-val">60</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:18%"></div><div class="sl-knob" style="left:18%"></div></div>
+          </div>
+          <div class="sec">Hero</div>
+          <div class="row"><span>Hero Combo</span><div class="sw"></div></div>
+          <div class="row"><span>Smart Skill</span><div class="sw"></div></div>
+          <div class="slider">
+            <div class="sl-head"><span>Combo Delay (ms)</span><span class="sl-val">80</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:16%"></div><div class="sl-knob" style="left:16%"></div></div>
+          </div>
+          <div class="key">hotkey <b>F1</b> aim · <b>F2</b> combo</div>
         </div>
       </div>
     </div>
   </div>
-  <div class="caption">floating T button — draggable anywhere; toggle to hide</div>
 </div>
 
-<div class="wrap">
-  <div class="cap-h">Visuals tab + ESP preview<small>ESP drawn on transparent layer behind the menu</small></div>
+<div>
+  <div class="cap-h">Visuals — ESP preview behind the window<small>transparent ESP layer under the menu: box · health · head · distance · FOV ring</small></div>
   <div class="phone">
-    <div class="notch"></div>
     <div class="fps">60 fps</div>
-    <!-- fake enemy ESP boxes for preview -->
-    <div style="position:absolute;left:250px;top:210px;width:54px;height:104px;border:1.5px solid rgba(255,71,87,.95);border-radius:2px;z-index:2"></div>
-    <div style="position:absolute;left:232px;top:210px;width:8px;height:104px;border-radius:2px;background:rgba(0,0,0,.6);z-index:2">
-      <div style="position:absolute;left:1px;bottom:1px;width:6px;height:70%;background:#59e68a"></div>
+    <!-- preview ESP on the transparent layer -->
+    <div class="espbox" style="left:272px;top:170px;width:52px;height:100px;border:1.5px solid rgba(255,93,108,.95);border-radius:2px"></div>
+    <div class="espbox" style="left:256px;top:170px;width:8px;height:100px;border-radius:2px;background:rgba(0,0,0,.6)">
+      <div style="position:absolute;left:1px;bottom:1px;width:6px;height:72%;background:#59e68a"></div>
     </div>
-    <div style="position:absolute;left:258px;top:196px;width:12px;height:12px;border:1.5px solid rgba(255,71,87,.95);border-radius:50%;z-index:2"></div>
-    <div style="position:absolute;left:266px;top:174px;width:30px;text-align:center;color:#ff4757;font-size:11px;font-weight:800;z-index:2">24m</div>
-    <div style="position:absolute;left:90px;top:560px;width:46px;height:92px;border:1.5px solid rgba(255,71,87,.95);border-radius:2px;z-index:2"></div>
-    <div style="position:absolute;left:76px;top:560px;width:8px;height:92px;border-radius:2px;background:rgba(0,0,0,.6);z-index:2">
+    <div class="espbox" style="left:280px;top:156px;width:12px;height:12px;border:1.5px solid rgba(255,93,108,.95);border-radius:50%"></div>
+    <div class="espbox" style="left:288px;top:136px;width:30px;text-align:center;color:#ff5d6c;font-size:11px;font-weight:800">24m</div>
+    <div class="espbox" style="left:58px;top:520px;width:46px;height:92px;border:1.5px solid rgba(255,93,108,.95);border-radius:2px"></div>
+    <div class="espbox" style="left:44px;top:520px;width:8px;height:92px;border-radius:2px;background:rgba(0,0,0,.6)">
       <div style="position:absolute;left:1px;bottom:1px;width:6px;height:45%;background:#ffb020"></div>
     </div>
-    <div style="position:absolute;left:97px;top:540px;width:30px;text-align:center;color:#ff4757;font-size:11px;font-weight:800;z-index:2">61m</div>
-    <div style="position:absolute;left:156px;top:30px;width:78px;height:78px;border:1.2px solid rgba(92,158,255,.55);border-radius:50%;z-index:2"></div>
+    <div class="espbox" style="left:65px;top:500px;width:30px;text-align:center;color:#ff5d6c;font-size:11px;font-weight:800">61m</div>
+    <div class="espbox" style="left:156px;top:40px;width:78px;height:78px;border:1.2px solid rgba(92,158,255,.55);border-radius:50%"></div>
 
-    <div class="panel">
-      <div class="head">
-        <div class="brand">TSUNDE</div>
-        <div class="ver">v1.0</div>
-      </div>
-      <div class="tabs">
-        <div>Combat</div><div class="on">Visuals</div><div>Misc</div><div>License</div>
-      </div>
-      <div class="scroll">
-        <div class="sec">ESP</div>
-        <div class="row"><span>Box + Head</span><div class="sw on"></div></div>
-        <div class="row"><span>Skeleton</span><div class="sw on"></div></div>
-        <div class="row"><span>Health Bar</span><div class="sw on"></div></div>
-        <div class="row"><span>Distance</span><div class="sw on"></div></div>
-        <div class="row"><span>Snap Lines</span><div class="sw"></div></div>
-        <div class="row"><span>Enemy Only</span><div class="sw on"></div></div>
-        <div class="row"><span>Ignore Visibility</span><div class="sw"></div></div>
-        <div class="row"><span>Map Radar</span><div class="sw"></div></div>
-        <div class="slider">
-          <div class="sl-head"><span>ESP Max Distance (m)</span><span class="sl-val">120</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:38%"></div><div class="sl-knob" style="left:38%"></div></div>
+    <div class="toggle">T</div>
+    <div class="win">
+      <div class="side">
+        <div class="logo">TSUNDE<small>MOD</small></div>
+        <div class="nav">
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
+          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
         </div>
-        <div class="slider">
-          <div class="sl-head"><span>Box Width (%)</span><span class="sl-val">45</span></div>
-          <div class="sl-track"><div class="sl-fill" style="width:36%"></div><div class="sl-knob" style="left:36%"></div></div>
+        <div class="side-foot">INSERT<br>toggle</div>
+      </div>
+      <div class="main">
+        <div class="top">
+          <div class="title">VISUALS</div>
+          <div class="who">user <b>tsunde</b></div>
+        </div>
+        <div class="body">
+          <div class="sec">Esp</div>
+          <div class="row"><span>Box + Head</span><div class="sw on"></div></div>
+          <div class="row"><span>Skeleton</span><div class="sw on"></div></div>
+          <div class="row"><span>Health Bar</span><div class="sw on"></div></div>
+          <div class="row"><span>Distance</span><div class="sw on"></div></div>
+          <div class="row"><span>Snap Lines</span><div class="sw"></div></div>
+          <div class="row"><span>Enemy Only</span><div class="sw on"></div></div>
+          <div class="row"><span>Ignore Visibility</span><div class="sw"></div></div>
+          <div class="row"><span>Map Radar</span><div class="sw"></div></div>
+          <div class="slider">
+            <div class="sl-head"><span>ESP Max Distance (m)</span><span class="sl-val">120</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:38%"></div><div class="sl-knob" style="left:38%"></div></div>
+          </div>
+          <div class="slider">
+            <div class="sl-head"><span>Box Width (%)</span><span class="sl-val">45</span></div>
+            <div class="sl-track"><div class="sl-fill" style="width:36%"></div><div class="sl-knob" style="left:36%"></div></div>
+          </div>
+          <div class="key">hotkey <b>F3</b> esp</div>
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<div class="wrap">
-  <div class="cap-h">License screen (locked state)<small>before activation — tabs disabled, menu locked</small></div>
+<div>
+  <div class="cap-h">Config — license + profiles<small>locked state: key field + Activate; unlocked: save/load JSON profile</small></div>
   <div class="phone">
-    <div class="notch"></div>
-    <div class="panel">
-      <div class="head">
-        <div class="brand">TSUNDE</div>
-        <div class="ver">v1.0</div>
+    <div class="toggle">T</div>
+    <div class="win">
+      <div class="side">
+        <div class="logo">TSUNDE<small>MOD</small></div>
+        <div class="nav">
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
+          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
+          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
+        </div>
+        <div class="side-foot">INSERT<br>toggle</div>
       </div>
-      <div class="tabs" style="opacity:.45">
-        <div>Combat</div><div>Visuals</div><div>Misc</div><div class="on">License</div>
-      </div>
-      <div class="scroll">
-        <div class="sec">LICENSE</div>
-        <div class="note" style="color:var(--red)">Not activated</div>
-        <div class="field ph">License key</div>
-        <div class="btn">Activate</div>
-        <div class="note" style="color:#a6acbd;margin-top:8px">Tsunde runs on your own license server.</div>
-        <div class="note" style="color:#808080;margin-top:20px">Contacting server…</div>
+      <div class="main">
+        <div class="top">
+          <div class="title">CONFIG</div>
+          <div class="who">status <b style="color:var(--red)">locked</b></div>
+        </div>
+        <div class="body">
+          <div class="sec">License</div>
+          <div class="note" style="color:var(--red)">Not activated</div>
+          <div class="field ph">License key</div>
+          <div class="btn">Activate</div>
+          <div class="note">POST /api/validate → expires_at, duration_days, sig</div>
+          <div class="note">Device ID: IDFV (keychain)</div>
+          <div class="sec">Profile</div>
+          <div class="row"><span>Default</span><div class="sw on"></div></div>
+          <div class="row"><span>Auto Load</span><div class="sw on"></div></div>
+          <div class="note">config.json · saved on change</div>
+        </div>
       </div>
     </div>
   </div>
-  <div class="caption">POST /api/validate → expires_at, duration_days, sig → unlock menu</div>
 </div>
 
 </body>

@@ -1,5 +1,6 @@
-// overlay.mm — Tsunde overlay: ESP layer + custom dark menu (UIKit + CoreGraphics).
-// No external UI dependency. Menu is passthrough: touches outside controls go to the game.
+// overlay.mm — Tsunde overlay: ESP layer + Neverlose-style sidebar menu (UIKit + CoreGraphics).
+// Sidebar left (96px): logo + nav items with accent bar on active + keybind footer.
+// Content right: header (title + user/status), scrollable rows (switches/sliders), Config tab hosts license.
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
@@ -12,6 +13,19 @@
 using namespace ps;
 
 static UIWindow* g_win = nil;
+
+// Palette (same values as ui_mockup.html)
+#define TS_COL_ACCENT    [UIColor colorWithRed:0.361 green:0.620 blue:1.000 alpha:1.0]
+#define TS_COL_ACCENT_D  [UIColor colorWithRed:0.549 green:0.722 blue:1.000 alpha:1.0]
+#define TS_COL_ACCENT_S  [UIColor colorWithRed:0.361 green:0.620 blue:1.000 alpha:0.14]
+#define TS_COL_PANEL     [UIColor colorWithRed:0.043 green:0.051 blue:0.078 alpha:0.97]
+#define TS_COL_PANEL2    [UIColor colorWithRed:0.063 green:0.075 blue:0.114 alpha:1.0]
+#define TS_COL_BORDER    [UIColor colorWithRed:0.141 green:0.165 blue:0.239 alpha:1.0]
+#define TS_COL_ROW       [UIColor colorWithRed:0.082 green:0.098 blue:0.153 alpha:1.0]
+#define TS_COL_TXT       [UIColor colorWithRed:0.914 green:0.925 blue:0.961 alpha:1.0]
+#define TS_COL_MUTED     [UIColor colorWithRed:0.498 green:0.522 blue:0.596 alpha:1.0]
+#define TS_COL_GREEN     [UIColor colorWithRed:0.349 green:0.902 blue:0.541 alpha:1.0]
+#define TS_COL_RED       [UIColor colorWithRed:1.000 green:0.365 blue:0.424 alpha:1.0]
 
 // ---------------------------------------------------------------------------
 // ESP layer (non-interactive, draws every frame from runtime state)
@@ -81,13 +95,11 @@ static UIWindow* g_win = nil;
                 CGContextSetRGBStrokeColor(ctx, cr, cg, cb, 0.95);
                 CGContextSetLineWidth(ctx, 1.5);
                 CGContextStrokeRect(ctx, CGRectMake(b.box.x, b.box.y, b.box.w, b.box.h));
-                // head circle
                 CGContextStrokeEllipseInRect(ctx, CGRectMake(rh.pos.x - b.head_r,
                                                              rh.pos.y - b.head_r,
                                                              b.head_r * 2.0f, b.head_r * 2.0f));
             }
             if (c.feat[F_ESP_SKELETON]) {
-                // spine + shoulders + legs from head/feet screen points
                 float cx = 0.5f * (rh.pos.x + rf.pos.x);
                 float neck_y = rh.pos.y + b.box.h * 0.18f;
                 float hip_y = rh.pos.y + b.box.h * 0.58f;
@@ -154,7 +166,72 @@ static UIWindow* g_win = nil;
 @end
 
 // ---------------------------------------------------------------------------
-// Root VC: menu panel + floating toggle
+// Sidebar nav button (glyph + label + accent bar when selected)
+// ---------------------------------------------------------------------------
+@interface TsundeNavButton : UIControl {
+@public
+    UILabel* glyph;
+    UILabel* label;
+    UIView* bar;
+}
+- (instancetype)initWithGlyph:(NSString*)g title:(NSString*)t;
+- (void)setActive:(BOOL)active;
+@end
+
+@implementation TsundeNavButton
+
+- (instancetype)initWithGlyph:(NSString*)g title:(NSString*)t {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        self.translatesAutoresizingMaskIntoConstraints = NO;
+        bar = [[UIView alloc] init];
+        bar.translatesAutoresizingMaskIntoConstraints = NO;
+        bar.backgroundColor = TS_COL_ACCENT;
+        bar.layer.cornerRadius = 1.5;
+        bar.hidden = YES;
+        [self addSubview:bar];
+        glyph = [[UILabel alloc] init];
+        glyph.translatesAutoresizingMaskIntoConstraints = NO;
+        glyph.text = g;
+        glyph.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+        glyph.textAlignment = NSTextAlignmentCenter;
+        glyph.textColor = TS_COL_MUTED;
+        [self addSubview:glyph];
+        label = [[UILabel alloc] init];
+        label.translatesAutoresizingMaskIntoConstraints = NO;
+        label.text = t;
+        label.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+        label.textColor = TS_COL_MUTED;
+        [self addSubview:label];
+        [NSLayoutConstraint activateConstraints:@[
+            [self.heightAnchor constraintEqualToConstant:38],
+            [bar.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:-8],
+            [bar.topAnchor constraintEqualToAnchor:self.topAnchor constant:8],
+            [bar.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:-8],
+            [bar.widthAnchor constraintEqualToConstant:3],
+            [glyph.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:8],
+            [glyph.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [glyph.widthAnchor constraintEqualToConstant:16],
+            [label.leadingAnchor constraintEqualToAnchor:glyph.trailingAnchor constant:4],
+            [label.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+            [label.trailingAnchor constraintLessThanOrEqualToAnchor:self.trailingAnchor constant:-4],
+        ]];
+    }
+    return self;
+}
+
+- (void)setActive:(BOOL)active {
+    bar.hidden = !active;
+    self.backgroundColor = active ? TS_COL_ACCENT_S : [UIColor clearColor];
+    self.layer.cornerRadius = 9.0;
+    label.textColor = active ? [UIColor whiteColor] : TS_COL_MUTED;
+    glyph.textColor = active ? [UIColor whiteColor] : TS_COL_MUTED;
+}
+
+@end
+
+// ---------------------------------------------------------------------------
+// Root VC: sidebar window + floating toggle
 // ---------------------------------------------------------------------------
 static NSString* ts_lic_state_text(int st) {
     switch (st) {
@@ -167,11 +244,17 @@ static NSString* ts_lic_state_text(int st) {
     }
 }
 
+static const char* kTabTitles[4] = {"COMBAT", "VISUALS", "MISC", "CONFIG"};
+
 @interface TsundeRootVC : UIViewController {
 @public
     UIView*      menuPanel;
     UIButton*    toggleBtn;
-    UISegmentedControl* tabs;
+    UIView*      sidebar;
+    UIView*      mainArea;
+    UILabel*     headerTitle;
+    UILabel*     headerWho;
+    UIButton*    navButtons[4];
     UIScrollView* scroll;
     UIStackView*  contentStack;
     TsundeEspView* espView;
@@ -179,6 +262,7 @@ static NSString* ts_lic_state_text(int st) {
     int builtTab;
     int builtLic;
     int builtInflight;
+    int builtMenuOpen;
     NSString* savedKey;
     UITextField* keyField;
 }
@@ -198,61 +282,145 @@ static NSString* ts_lic_state_text(int st) {
     toggleBtn = [UIButton buttonWithType:UIButtonTypeCustom];
     toggleBtn.frame = CGRectMake(14, 84, 46, 46);
     toggleBtn.layer.cornerRadius = 12.0;
-    toggleBtn.layer.backgroundColor = [UIColor colorWithRed:0.06 green:0.07 blue:0.10 alpha:0.88].CGColor;
+    toggleBtn.layer.backgroundColor = TS_COL_PANEL.CGColor;
     toggleBtn.layer.borderWidth = 1.0;
-    toggleBtn.layer.borderColor = [UIColor colorWithRed:0.36 green:0.62 blue:1.0 alpha:0.9].CGColor;
+    toggleBtn.layer.borderColor = TS_COL_ACCENT.CGColor;
     [toggleBtn setTitle:@"T" forState:UIControlStateNormal];
-    [toggleBtn setTitleColor:[UIColor colorWithRed:0.55 green:0.75 blue:1.0 alpha:1.0] forState:UIControlStateNormal];
+    [toggleBtn setTitleColor:TS_COL_ACCENT_D forState:UIControlStateNormal];
     toggleBtn.titleLabel.font = [UIFont boldSystemFontOfSize:20.0];
     [toggleBtn addTarget:self action:@selector(toggleTapped) forControlEvents:UIControlEventTouchUpInside];
     [toggleBtn addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(togglePanned:)]];
     [self.view addSubview:toggleBtn];
 
-    // menu panel
-    CGFloat pw = 330.0;
+    // menu window: 14pt inset, bottom 14, top 70
     CGFloat sw = self.view.bounds.size.width;
-    if (pw > sw - 24.0) pw = sw - 24.0;
-    menuPanel = [[UIView alloc] initWithFrame:CGRectMake((sw - pw) * 0.5, 70, pw, 470)];
-    menuPanel.backgroundColor = [UIColor colorWithRed:0.055 green:0.06 blue:0.085 alpha:0.96];
+    CGFloat top = 70.0;
+    CGFloat bottomInset = 14.0;
+    CGFloat margin = 14.0;
+    menuPanel = [[UIView alloc] initWithFrame:CGRectMake(margin, top, sw - margin * 2.0,
+                                                         560)];
+    menuPanel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    menuPanel.backgroundColor = TS_COL_PANEL;
     menuPanel.layer.cornerRadius = 16.0;
     menuPanel.layer.borderWidth = 1.0;
-    menuPanel.layer.borderColor = [UIColor colorWithRed:0.20 green:0.23 blue:0.32 alpha:1.0].CGColor;
+    menuPanel.layer.borderColor = TS_COL_BORDER.CGColor;
     menuPanel.layer.shadowColor = [UIColor blackColor].CGColor;
-    menuPanel.layer.shadowOpacity = 0.5;
+    menuPanel.layer.shadowOpacity = 0.55;
     menuPanel.layer.shadowRadius = 18.0;
     menuPanel.layer.shadowOffset = CGSizeMake(0, 8);
+    menuPanel.clipsToBounds = YES;
     menuPanel.hidden = YES;
+    (void)bottomInset;
     [self.view addSubview:menuPanel];
 
-    UILabel* title = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, 160, 26)];
-    title.text = @"TSUNDE";
-    title.font = [UIFont boldSystemFontOfSize:20.0];
-    title.textColor = [UIColor colorWithRed:0.55 green:0.75 blue:1.0 alpha:1.0];
-    [menuPanel addSubview:title];
+    // sidebar (96 wide)
+    sidebar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 96, 560)];
+    sidebar.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    sidebar.backgroundColor = TS_COL_PANEL2;
+    [menuPanel addSubview:sidebar];
+    UIView* sep = [[UIView alloc] initWithFrame:CGRectMake(95, 0, 1, 560)];
+    sep.autoresizingMask = UIViewAutoresizingFlexibleHeight;
+    sep.backgroundColor = TS_COL_BORDER;
+    [sidebar addSubview:sep];
 
-    UILabel* sub = [[UILabel alloc] initWithFrame:CGRectMake(pw - 150, 18, 134, 18)];
-    sub.text = @"v1.0";
-    sub.textAlignment = NSTextAlignmentRight;
-    sub.font = [UIFont systemFontOfSize:12.0];
-    sub.textColor = [UIColor colorWithWhite:0.5 alpha:1.0];
-    [menuPanel addSubview:sub];
+    UILabel* logo = [[UILabel alloc] init];
+    logo.translatesAutoresizingMaskIntoConstraints = NO;
+    logo.text = @"TSUNDE";
+    logo.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightHeavy];
+    logo.textColor = TS_COL_ACCENT;
+    logo.textAlignment = NSTextAlignmentCenter;
+    [sidebar addSubview:logo];
+    UILabel* logoSub = [[UILabel alloc] init];
+    logoSub.translatesAutoresizingMaskIntoConstraints = NO;
+    logoSub.text = @"MOD";
+    logoSub.font = [UIFont systemFontOfSize:9.0 weight:UIFontWeightSemibold];
+    logoSub.textColor = TS_COL_MUTED;
+    logoSub.textAlignment = NSTextAlignmentCenter;
+    [sidebar addSubview:logoSub];
+    [NSLayoutConstraint activateConstraints:@[
+        [logo.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:12],
+        [logo.centerXAnchor constraintEqualToAnchor:sidebar.centerXAnchor],
+        [logoSub.topAnchor constraintEqualToAnchor:logo.bottomAnchor constant:1],
+        [logoSub.centerXAnchor constraintEqualToAnchor:sidebar.centerXAnchor],
+    ]];
 
-    tabs = [[UISegmentedControl alloc] initWithItems:@[@"Combat", @"Visuals", @"Misc", @"License"]];
-    tabs.frame = CGRectMake(12, 46, pw - 24, 32);
-    tabs.selectedSegmentIndex = 0;
-    tabs.selectedSegmentTintColor = [UIColor colorWithRed:0.36 green:0.62 blue:1.0 alpha:1.0];
-    tabs.backgroundColor = [UIColor colorWithRed:0.10 green:0.11 blue:0.15 alpha:1.0];
-    NSDictionary* tattrs = @{ NSFontAttributeName: [UIFont systemFontOfSize:12.0],
-                              NSForegroundColorAttributeName: [UIColor whiteColor] };
-    [tabs setTitleTextAttributes:tattrs forState:UIControlStateNormal];
-    [tabs setTitleTextAttributes:tattrs forState:UIControlStateSelected];
-    [tabs addTarget:self action:@selector(tabChanged) forControlEvents:UIControlEventValueChanged];
-    [menuPanel addSubview:tabs];
+    UIStackView* navStack = [[UIStackView alloc] init];
+    navStack.translatesAutoresizingMaskIntoConstraints = NO;
+    navStack.axis = UILayoutConstraintAxisVertical;
+    navStack.spacing = 4.0;
+    navStack.alignment = UIStackViewAlignmentFill;
+    [sidebar addSubview:navStack];
+    NSString* glyphs[4] = {@"\u25CE", @"\u25C9", @"\u2726", @"\u26BF"};
+    NSString* titles[4] = {@"Combat", @"Visuals", @"Misc", @"Config"};
+    for (int i = 0; i < 4; ++i) {
+        UIButton* b = [UIButton buttonWithType:UIButtonTypeCustom];
+        b.translatesAutoresizingMaskIntoConstraints = NO;
+        [b setTitle:[NSString stringWithFormat:@"%@  %@", glyphs[i], titles[i]] forState:UIControlStateNormal];
+        [b setTitleColor:TS_COL_MUTED forState:UIControlStateNormal];
+        b.titleLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightSemibold];
+        b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        b.contentEdgeInsets = UIEdgeInsetsMake(0, 12, 0, 4);
+        b.backgroundColor = [UIColor clearColor];
+        b.layer.cornerRadius = 9.0;
+        b.tag = 100 + i;
+        [b addTarget:self action:@selector(navTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [b.heightAnchor constraintEqualToConstant:38].active = YES;
+        [navStack addArrangedSubview:b];
+        navButtons[i] = b;
+    }
+    UILabel* keyHint = [[UILabel alloc] init];
+    keyHint.translatesAutoresizingMaskIntoConstraints = NO;
+    keyHint.text = @"INSERT\ntoggle";
+    keyHint.numberOfLines = 2;
+    keyHint.textAlignment = NSTextAlignmentCenter;
+    keyHint.font = [UIFont systemFontOfSize:9.0];
+    keyHint.textColor = TS_COL_MUTED;
+    [sidebar addSubview:keyHint];
+    [NSLayoutConstraint activateConstraints:@[
+        [navStack.topAnchor constraintEqualToAnchor:logoSub.bottomAnchor constant:14],
+        [navStack.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:8],
+        [navStack.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-8],
+        [keyHint.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-10],
+        [keyHint.centerXAnchor constraintEqualToAnchor:sidebar.centerXAnchor],
+    ]];
 
-    scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 86, pw, 470 - 86)];
+    // main area right of sidebar
+    mainArea = [[UIView alloc] initWithFrame:CGRectMake(96, 0, sw - margin * 2.0 - 96, 560)];
+    mainArea.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [menuPanel addSubview:mainArea];
+
+    headerTitle = [[UILabel alloc] init];
+    headerTitle.translatesAutoresizingMaskIntoConstraints = NO;
+    headerTitle.text = @"COMBAT";
+    headerTitle.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightHeavy];
+    headerTitle.textColor = TS_COL_TXT;
+    [mainArea addSubview:headerTitle];
+    headerWho = [[UILabel alloc] init];
+    headerWho.translatesAutoresizingMaskIntoConstraints = NO;
+    headerWho.font = [UIFont systemFontOfSize:10.0];
+    headerWho.textColor = TS_COL_MUTED;
+    headerWho.textAlignment = NSTextAlignmentRight;
+    [mainArea addSubview:headerWho];
+    UIView* hsep = [[UIView alloc] init];
+    hsep.translatesAutoresizingMaskIntoConstraints = NO;
+    hsep.backgroundColor = TS_COL_BORDER;
+    [mainArea addSubview:hsep];
+    [NSLayoutConstraint activateConstraints:@[
+        [headerTitle.leadingAnchor constraintEqualToAnchor:mainArea.leadingAnchor constant:14],
+        [headerTitle.topAnchor constraintEqualToAnchor:mainArea.topAnchor constant:12],
+        [headerWho.trailingAnchor constraintEqualToAnchor:mainArea.trailingAnchor constant:-14],
+        [headerWho.centerYAnchor constraintEqualToAnchor:headerTitle.centerYAnchor],
+        [hsep.leadingAnchor constraintEqualToAnchor:mainArea.leadingAnchor],
+        [hsep.trailingAnchor constraintEqualToAnchor:mainArea.trailingAnchor],
+        [hsep.topAnchor constraintEqualToAnchor:mainArea.topAnchor constant:42],
+        [hsep.heightAnchor constraintEqualToConstant:1],
+    ]];
+
+    scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 44, 240, 500)];
+    scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     scroll.alwaysBounceVertical = YES;
     scroll.showsVerticalScrollIndicator = NO;
-    [menuPanel addSubview:scroll];
+    [mainArea addSubview:scroll];
 
     contentStack = [[UIStackView alloc] initWithFrame:CGRectZero];
     contentStack.axis = UILayoutConstraintAxisVertical;
@@ -260,7 +428,7 @@ static NSString* ts_lic_state_text(int st) {
     contentStack.translatesAutoresizingMaskIntoConstraints = NO;
     [scroll addSubview:contentStack];
     [NSLayoutConstraint activateConstraints:@[
-        [contentStack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:8],
+        [contentStack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:4],
         [contentStack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-12],
         [contentStack.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor],
         [contentStack.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor],
@@ -270,6 +438,7 @@ static NSString* ts_lic_state_text(int st) {
     builtTab = -1;
     builtLic = -1;
     builtInflight = -1;
+    builtMenuOpen = -1;
     savedKey = @"";
     [self rebuildContent];
 
@@ -281,14 +450,32 @@ static NSString* ts_lic_state_text(int st) {
     [link invalidate];
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGRect b = self.view.bounds;
+    menuPanel.frame = CGRectMake(14, 70, b.size.width - 28, b.size.height - 70 - 14);
+}
+
 - (void)tick:(CADisplayLink*)l {
     (void)l;
     Runtime* rt = runtime();
     if (rt->lic_state != LIC_OK && rt->tab != 3) {
         rt->tab = 3;
-        tabs.selectedSegmentIndex = 3;
     }
-    tabs.userInteractionEnabled = (rt->lic_state == LIC_OK);
+    for (int i = 0; i < 4; ++i) {
+        navButtons[i].enabled = (rt->lic_state == LIC_OK) || (i == 3);
+        BOOL active = (rt->tab == i);
+        navButtons[i].backgroundColor = active ? TS_COL_ACCENT_S : [UIColor clearColor];
+        [navButtons[i] setTitleColor:(active ? [UIColor whiteColor] : TS_COL_MUTED) forState:UIControlStateNormal];
+    }
+    headerTitle.text = [NSString stringWithUTF8String:kTabTitles[rt->tab < 0 || rt->tab > 3 ? 3 : rt->tab]];
+    if (rt->lic_state == LIC_OK) {
+        headerWho.text = @"user tsunde";
+        headerWho.textColor = TS_COL_MUTED;
+    } else {
+        headerWho.text = @"status locked";
+        headerWho.textColor = TS_COL_RED;
+    }
     menuPanel.hidden = (rt->menu_open == 0);
     [espView setNeedsDisplay];
     if (rt->menu_open != 0 &&
@@ -301,8 +488,8 @@ static NSString* ts_lic_state_text(int st) {
     Runtime* rt = runtime();
     if (rt->lic_state != LIC_OK) {
         rt->tab = 3;
-        tabs.selectedSegmentIndex = 3;
         rt->menu_open = 1;
+        [self rebuildContent];
         return;
     }
     rt->menu_open = rt->menu_open ? 0 : 1;
@@ -319,14 +506,11 @@ static NSString* ts_lic_state_text(int st) {
     [g setTranslation:CGPointZero inView:self.view];
 }
 
-- (void)tabChanged {
+- (void)navTapped:(UIButton*)b {
     Runtime* rt = runtime();
-    if (rt->lic_state != LIC_OK) {
-        tabs.selectedSegmentIndex = 3;
-        rt->tab = 3;
-    } else {
-        rt->tab = (int)tabs.selectedSegmentIndex;
-    }
+    int idx = (int)(b.tag - 100);
+    if (rt->lic_state != LIC_OK && idx != 3) return;
+    rt->tab = idx;
     [self rebuildContent];
 }
 
@@ -347,7 +531,6 @@ static NSString* ts_lic_state_text(int st) {
         case 6: rt->cfg.combo_delay_ms = v; break;
         default: break;
     }
-    // refresh the value label sitting next to the slider
     UIView* row = sl.superview;
     if (row) {
         for (UIView* vw in row.subviews) {
@@ -374,8 +557,7 @@ static NSString* ts_lic_state_text(int st) {
 }
 
 - (void)addSection:(NSString*)title {
-    UILabel* l = [self label:title size:12.0
-                       color:[UIColor colorWithRed:0.55 green:0.75 blue:1.0 alpha:1.0] bold:YES];
+    UILabel* l = [self label:title size:10.0 color:TS_COL_ACCENT_D bold:YES];
     UIView* wrap = [[UIView alloc] init];
     wrap.translatesAutoresizingMaskIntoConstraints = NO;
     [wrap addSubview:l];
@@ -383,7 +565,7 @@ static NSString* ts_lic_state_text(int st) {
         [l.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:14],
         [l.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:10],
         [l.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor constant:-2],
-        [wrap.heightAnchor constraintEqualToConstant:32],
+        [wrap.heightAnchor constraintEqualToConstant:30],
     ]];
     [contentStack addArrangedSubview:wrap];
 }
@@ -392,10 +574,10 @@ static NSString* ts_lic_state_text(int st) {
     Runtime* rt = runtime();
     UIView* row = [[UIView alloc] init];
     row.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel* l = [self label:title size:14.0 color:[UIColor colorWithWhite:0.92 alpha:1.0] bold:NO];
+    UILabel* l = [self label:title size:13.0 color:TS_COL_TXT bold:NO];
     UISwitch* sw = [[UISwitch alloc] init];
     sw.translatesAutoresizingMaskIntoConstraints = NO;
-    sw.onTintColor = [UIColor colorWithRed:0.36 green:0.62 blue:1.0 alpha:1.0];
+    sw.onTintColor = TS_COL_ACCENT;
     sw.on = rt->cfg.feat[fid];
     sw.tag = 1000 + fid;
     [sw addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
@@ -406,7 +588,7 @@ static NSString* ts_lic_state_text(int st) {
         [l.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
         [sw.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14],
         [sw.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
-        [row.heightAnchor constraintEqualToConstant:44],
+        [row.heightAnchor constraintEqualToConstant:38],
     ]];
     [contentStack addArrangedSubview:row];
 }
@@ -414,9 +596,9 @@ static NSString* ts_lic_state_text(int st) {
 - (void)addSliderRow:(int)tag title:(NSString*)title min:(float)mn max:(float)mx value:(float)val {
     UIView* row = [[UIView alloc] init];
     row.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel* l = [self label:title size:14.0 color:[UIColor colorWithWhite:0.92 alpha:1.0] bold:NO];
-    UILabel* v = [self label:[NSString stringWithFormat:@"%.0f", val] size:13.0
-                        color:[UIColor colorWithRed:0.55 green:0.75 blue:1.0 alpha:1.0] bold:YES];
+    UILabel* l = [self label:title size:13.0 color:TS_COL_TXT bold:NO];
+    UILabel* v = [self label:[NSString stringWithFormat:@"%.0f", val] size:12.0
+                        color:TS_COL_ACCENT_D bold:YES];
     v.tag = 2000 + tag;
     UISlider* sl = [[UISlider alloc] init];
     sl.translatesAutoresizingMaskIntoConstraints = NO;
@@ -424,21 +606,21 @@ static NSString* ts_lic_state_text(int st) {
     sl.maximumValue = mx;
     sl.value = val;
     sl.tag = tag;
-    sl.minimumTrackTintColor = [UIColor colorWithRed:0.36 green:0.62 blue:1.0 alpha:1.0];
-    sl.maximumTrackTintColor = [UIColor colorWithWhite:0.22 alpha:1.0];
+    sl.minimumTrackTintColor = TS_COL_ACCENT;
+    sl.maximumTrackTintColor = TS_COL_ROW;
     [sl addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
     [row addSubview:l];
     [row addSubview:v];
     [row addSubview:sl];
     [NSLayoutConstraint activateConstraints:@[
         [l.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14],
-        [l.topAnchor constraintEqualToAnchor:row.topAnchor constant:8],
+        [l.topAnchor constraintEqualToAnchor:row.topAnchor constant:6],
         [v.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14],
         [v.centerYAnchor constraintEqualToAnchor:l.centerYAnchor],
         [sl.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:12],
         [sl.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-12],
-        [sl.topAnchor constraintEqualToAnchor:l.bottomAnchor constant:4],
-        [row.bottomAnchor constraintEqualToAnchor:sl.bottomAnchor constant:8],
+        [sl.topAnchor constraintEqualToAnchor:l.bottomAnchor constant:2],
+        [row.bottomAnchor constraintEqualToAnchor:sl.bottomAnchor constant:6],
     ]];
     [contentStack addArrangedSubview:row];
 }
@@ -446,13 +628,13 @@ static NSString* ts_lic_state_text(int st) {
 - (void)addNote:(NSString*)text color:(UIColor*)col {
     UIView* wrap = [[UIView alloc] init];
     wrap.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel* l = [self label:text size:13.0 color:col bold:NO];
+    UILabel* l = [self label:text size:12.0 color:col bold:NO];
     [wrap addSubview:l];
     [NSLayoutConstraint activateConstraints:@[
         [l.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:14],
         [l.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor constant:-14],
-        [l.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:6],
-        [l.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor constant:-6],
+        [l.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:5],
+        [l.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor constant:-5],
     ]];
     [contentStack addArrangedSubview:wrap];
 }
@@ -473,7 +655,7 @@ static NSString* ts_lic_state_text(int st) {
     if (rt->lic_state != LIC_OK) tab = 3;
 
     if (tab == 0) {
-        [self addSection:@"AIM"];
+        [self addSection:@"AIM ASSIST"];
         [self addSwitchRow:F_AIM_ENABLE title:@"Aim Assist"];
         [self addSwitchRow:F_AIM_VISIBLE_ONLY title:@"Visible Check Only"];
         [self addSwitchRow:F_AIM_SILENT title:@"Silent Aim"];
@@ -502,16 +684,13 @@ static NSString* ts_lic_state_text(int st) {
         [self addSwitchRow:F_STREAMER_MODE title:@"Streamer Mode"];
         [self addSwitchRow:F_SAFE_MODE title:@"Safe Mode"];
         [self addNote:@"Safe Mode disables combat hooks and keeps visuals read-only."
-                 color:[UIColor colorWithWhite:0.55 alpha:1.0]];
+                 color:TS_COL_MUTED];
     } else {
         [self addSection:@"LICENSE"];
-        UIColor* col = (rt->lic_state == LIC_OK)
-            ? [UIColor colorWithRed:0.35 green:0.9 blue:0.5 alpha:1.0]
-            : [UIColor colorWithRed:1.0 green:0.45 blue:0.4 alpha:1.0];
+        UIColor* col = (rt->lic_state == LIC_OK) ? TS_COL_GREEN : TS_COL_RED;
         [self addNote:ts_lic_state_text(rt->lic_state) color:col];
         if (rt->lic_info.message[0] != 0) {
-            [self addNote:[NSString stringWithUTF8String:rt->lic_info.message]
-                    color:[UIColor colorWithWhite:0.65 alpha:1.0]];
+            [self addNote:[NSString stringWithUTF8String:rt->lic_info.message] color:TS_COL_MUTED];
         }
         if (rt->lic_state == LIC_OK) {
             long long exp = (long long)rt->lic_info.expires_at;
@@ -520,35 +699,37 @@ static NSString* ts_lic_state_text(int st) {
             NSDateFormatter* f = [[NSDateFormatter alloc] init];
             f.dateFormat = @"yyyy-MM-dd HH:mm";
             [self addNote:[NSString stringWithFormat:@"Expires: %@", [f stringFromDate:d]]
-                    color:[UIColor colorWithWhite:0.75 alpha:1.0]];
+                    color:TS_COL_TXT];
         } else {
             keyField = [[UITextField alloc] init];
             keyField.translatesAutoresizingMaskIntoConstraints = NO;
             keyField.placeholder = @"License key";
             keyField.text = savedKey;
             keyField.textColor = [UIColor whiteColor];
-            keyField.backgroundColor = [UIColor colorWithRed:0.10 green:0.11 blue:0.15 alpha:1.0];
+            keyField.backgroundColor = TS_COL_ROW;
             keyField.layer.cornerRadius = 8.0;
             keyField.autocapitalizationType = UITextAutocapitalizationTypeNone;
             keyField.autocorrectionType = UITextAutocorrectionTypeNo;
             keyField.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 10, 36)];
             keyField.leftViewMode = UITextFieldViewModeAlways;
             [contentStack addArrangedSubview:keyField];
-            [keyField.heightAnchor constraintEqualToConstant:38].active = YES;
+            [keyField.heightAnchor constraintEqualToConstant:36].active = YES;
 
             UIButton* b = [UIButton buttonWithType:UIButtonTypeSystem];
             b.translatesAutoresizingMaskIntoConstraints = NO;
             [b setTitle:@"Activate" forState:UIControlStateNormal];
             [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-            b.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
-            b.backgroundColor = [UIColor colorWithRed:0.36 green:0.62 blue:1.0 alpha:1.0];
+            b.titleLabel.font = [UIFont boldSystemFontOfSize:14.0];
+            b.backgroundColor = TS_COL_ACCENT;
             b.layer.cornerRadius = 8.0;
             [b addTarget:self action:@selector(activateTapped) forControlEvents:UIControlEventTouchUpInside];
             [contentStack addArrangedSubview:b];
-            [b.heightAnchor constraintEqualToConstant:40].active = YES;
+            [b.heightAnchor constraintEqualToConstant:38].active = YES;
         }
         [self addNote:@"Tsunde runs on your own license server."
-                 color:[UIColor colorWithWhite:0.45 alpha:1.0]];
+                 color:TS_COL_MUTED];
+        [self addSection:@"PROFILE"];
+        [self addNote:@"config.json · saved on change" color:TS_COL_MUTED];
     }
 }
 
