@@ -41,15 +41,17 @@ jobs:
           ldid -S build/Tsunde-src.dylib
           ls -la build/Tsunde-src.dylib
 
-      - name: Stage exact Powersoft copy as Tsunde.dylib
+      - name: Stage exact Powersoft copy as Tsunde.dylib (rebranded ID, same code)
         run: |
           set -e
-          gunzip -c vendor/Powersoft.cracked.dylib.gz > build/Tsunde.dylib
-          ACTUAL=$(shasum -a 256 build/Tsunde.dylib | awk '{print $1}')
+          gunzip -c vendor/Powersoft.cracked.dylib.gz > build/Powersoft.cracked.dylib
+          ACTUAL=$(shasum -a 256 build/Powersoft.cracked.dylib | awk '{print $1}')
           EXPECT=$(tr -d '\r\n' < vendor/Powersoft.cracked.sha256)
           echo "sha256 $ACTUAL"
           test "$ACTUAL" = "$EXPECT"
-          # Crack patch invalidates the embedded signature; pseudo-sign for device load.
+          python3 tools/rebrand.py build/Powersoft.cracked.dylib build/Tsunde.dylib
+          rm -f build/Powersoft.cracked.dylib
+          # Identity/header edit invalidates the embedded signature; pseudo-sign.
           ldid -S build/Tsunde.dylib
           ls -la build/Tsunde.dylib
 
