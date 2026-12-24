@@ -712,8 +712,8 @@ static NSString* ts_lic_state_text(int st) {
     menuPanel.layer.borderWidth = 1.0;
     menuPanel.layer.borderColor = TS_BORDER.CGColor;
     menuPanel.layer.shadowColor = [UIColor colorWithRed:0.30 green:0.55 blue:1.0 alpha:1.0].CGColor;
-    menuPanel.layer.shadowOpacity = 0.45;
-    menuPanel.layer.shadowRadius = 16.0;
+    menuPanel.layer.shadowOpacity = 0.50;
+    menuPanel.layer.shadowRadius = 22.0;
     menuPanel.layer.shadowOffset = CGSizeZero;
     CAGradientLayer* bgGrad = [CAGradientLayer layer];
     bgGrad.colors = @[(id)[UIColor colorWithRed:0.055 green:0.082 blue:0.157 alpha:0.86].CGColor,
@@ -746,7 +746,7 @@ static NSString* ts_lic_state_text(int st) {
     [titleRow addSubview:pro];
     [menuPanel addSubview:titleRow];
     [NSLayoutConstraint activateConstraints:@[
-        [titleRow.topAnchor constraintEqualToAnchor:menuPanel.topAnchor constant:8],
+        [titleRow.topAnchor constraintEqualToAnchor:menuPanel.topAnchor constant:6],
         [titleRow.centerXAnchor constraintEqualToAnchor:menuPanel.centerXAnchor],
         [titleRow.heightAnchor constraintEqualToConstant:24],
         [brand.leadingAnchor constraintEqualToAnchor:titleRow.leadingAnchor],
@@ -762,7 +762,7 @@ static NSString* ts_lic_state_text(int st) {
     [menuPanel addSubview:sidebar];
     UIView* sep = [[UIView alloc] initWithFrame:CGRectZero];
     sep.translatesAutoresizingMaskIntoConstraints = NO;
-    sep.backgroundColor = TS_LINE;
+    sep.backgroundColor = [UIColor colorWithRed:0.471 green:0.627 blue:0.902 alpha:0.12];
     [menuPanel addSubview:sep];
     [NSLayoutConstraint activateConstraints:@[
         [sidebar.leadingAnchor constraintEqualToAnchor:menuPanel.leadingAnchor],
@@ -783,10 +783,10 @@ static NSString* ts_lic_state_text(int st) {
     navStack.distribution = UIStackViewDistributionFillEqually;
     [sidebar addSubview:navStack];
     [NSLayoutConstraint activateConstraints:@[
-        [navStack.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:6],
-        [navStack.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-6],
-        [navStack.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:4],
-        [navStack.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-6],
+        [navStack.leadingAnchor constraintEqualToAnchor:sidebar.leadingAnchor constant:8],
+        [navStack.trailingAnchor constraintEqualToAnchor:sidebar.trailingAnchor constant:-8],
+        [navStack.topAnchor constraintEqualToAnchor:sidebar.topAnchor constant:6],
+        [navStack.bottomAnchor constraintEqualToAnchor:sidebar.bottomAnchor constant:-8],
     ]];
     for (int i = 0; i < kTabCount; ++i) {
         TsundeNav* nb = [[TsundeNav alloc] initWithGlyph:[NSString stringWithUTF8String:kTabGlyphs[i]]
