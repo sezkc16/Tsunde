@@ -926,19 +926,86 @@ static double ts_mono_ms(void) {
     return (double)mach_absolute_time() * scale;
 }
 
+// The overlay must live in the game's landscape coordinate space. A UIWindow
+// created from a window scene comes up with the scene's portrait portrait-space
+// bounds; UIKit then rotates the root view 90° to fit the landscape interface,
+// which shows the whole menu sideways. Copying the game's own window frame each
+// tick keeps our window in the same landscape bounds, so no rotation is applied.
+static UIWindow* ts_game_window(UIWindowScene* sc, UIWindow* self_win) {
+    if (!sc) return nil;
+    UIWindow* best = nil;
+    for (UIWindow* ow in sc.windows) {
+        if (ow == self_win) continue;
+        if (ow.windowLevel >= UIWindowLevelAlert) continue;
+        if (ow.bounds.size.width < 1.0 || ow.bounds.size.height < 1.0) continue;
+        best = ow;
+        if (ow.isKeyWindow) break;
+    }
+    return best;
+}
+
+static void ts_ov_log(const char* fmt, ...) {
+    static FILE* fp = NULL;
+    if (!fp) {
+        NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        if (dirs.count == 0) return;
+        NSString* path = [dirs[0] stringByAppendingPathComponent:@"tsunde_overlay.log"];
+        fp = fopen([path UTF8String], "a");
+        if (!fp) return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(fp, fmt, ap);
+    va_end(ap);
+    fputc('\n', fp);
+    fflush(fp);
+}
+
+// Pin the overlay window to the game's landscape window, reset any portrait
+// rotation UIKit applied to the root view, and relayout the menu.
+- (void)syncGeometry {
+    UIWindow* w = self.view.window;
+    if (!w) return;
+    UIWindow* gw = ts_game_window(w.windowScene, w);
+    if (gw) {
+        if (!CGRectEqualToRect(w.frame, gw.frame)) {
+            w.frame = gw.frame;
+        }
+        CGAffineTransform t = self.view.transform;
+        if (t.a != 1.0 || t.b != 0.0 || t.c != 0.0 || t.d != 1.0) {
+            self.view.transform = CGAffineTransformIdentity;
+        }
+    }
+    if (!CGRectEqualToRect(self.view.frame, w.bounds)) {
+        self.view.frame = w.bounds;
+    }
+    [self layoutMenu];
+}
+
 - (void)tick:(CADisplayLink*)l {
     Runtime* rt = runtime();
-    // Keep the overlay window pinned to the game's landscape scene bounds so the
-    // menu/ESP never letterbox or stretch relative to the game viewport.
     UIWindow* w = self.view.window;
-    if (w && w.windowScene) {
-        CGRect sb = w.windowScene.coordinateSpace.bounds;
-        if (sb.size.width > 0.0 && sb.size.height > 0.0 && !CGRectEqualToRect(w.frame, sb)) {
-            w.frame = sb;
-        }
-        if (!CGRectEqualToRect(self.view.frame, w.bounds)) {
-            self.view.frame = w.bounds;
-            [self layoutMenu];
+    if (!w) return;
+    UIWindowScene* sc = w.windowScene;
+    UIWindow* gw = ts_game_window(sc, w);
+    [self syncGeometry];
+    // Log window geometry once per second or on change while the menu is open.
+    {
+        static double lastLogMs = 0.0;
+        static CGRect lastLogged = CGRectZero;
+        double nowMs = ts_mono_ms();
+        if (nowMs - lastLogMs > 1000.0 || !CGRectEqualToRect(lastLogged, w.bounds)) {
+            lastLogMs = nowMs;
+            lastLogged = w.bounds;
+            CGRect gb = gw ? gw.bounds : CGRectZero;
+            CGRect gf = gw ? gw.frame : CGRectZero;
+            int io = (int)sc.interfaceOrientation;
+            ts_ov_log("io=%d win[%.0f,%.0f %.0fx%.0f] game[%.0f,%.0f %.0fx%.0f] f[%.0f,%.0f %.0fx%.0f] view[%.0f,%.0f %.0fx%.0f] tf=%.2f,%.2f,%.2f,%.2f",
+                      io, w.frame.origin.x, w.frame.origin.y, w.bounds.size.width, w.bounds.size.height,
+                      gf.origin.x, gf.origin.y, gb.size.width, gb.size.height,
+                      self.view.frame.origin.x, self.view.frame.origin.y,
+                      self.view.bounds.size.width, self.view.bounds.size.height,
+                      self.view.transform.a, self.view.transform.b, self.view.transform.c, self.view.transform.d);
         }
     }
     // ---- game bridge + assist (runs while menu is closed too) ----
@@ -1007,6 +1074,8 @@ static double ts_mono_ms(void) {
 }
 
 - (void)toggleTapped {
+    // Pin landscape geometry before the menu appears on this tap.
+    [self syncGeometry];
     Runtime* rt = runtime();
     if (rt->lic_state != LIC_OK) {
         rt->tab = 6;
@@ -1519,16 +1588,18 @@ extern "C" void ts_overlay_start(void) {
         return;
     }
     TsundeWindow* win = [[TsundeWindow alloc] initWithWindowScene:scene];
-    win.frame = scene.coordinateSpace.bounds;
+    // Pin to the game's own landscape window before the first frame shows;
+    // otherwise the new window comes up in portrait bounds and rotates.
+    UIWindow* gw = ts_game_window(scene, win);
+    if (gw) win.frame = gw.frame;
     TsundeRootVC* vc = [[TsundeRootVC alloc] init];
     win.rootViewController = vc;
-    vc.view.frame = win.bounds;
     win.windowLevel = UIWindowLevelAlert + 100.0;
     win.opaque = NO;
     win.backgroundColor = [UIColor clearColor];
     win.hidden = NO;
     g_win = win;
     runtime()->overlay_ready = 1;
-    runtime()->menu_open = 1;
+    runtime()->menu_open = 0; // starts closed; opens on T icon tap (landscape)
     runtime()->tab = 0;
 }
