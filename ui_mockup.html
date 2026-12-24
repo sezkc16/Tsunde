@@ -112,6 +112,9 @@
   .note{font-size:11.5px; color:var(--muted); line-height:1.5; padding:3px 0}
   .field{margin:6px 0; height:32px; border-radius:7px; background:rgba(16,24,44,.9); border:1px solid rgba(110,150,220,.25); color:#fff; display:flex; align-items:center; padding:0 10px; font-size:12px}
   .field.ph{color:#5f6b86}
+  .chips{display:flex; flex-wrap:wrap; gap:5px; margin:4px 0 6px}
+  .chip{font-size:11px; font-weight:600; color:var(--muted); background:rgba(16,24,44,.92); border:1px solid rgba(110,150,220,.22); border-radius:7px; padding:5px 10px}
+  .chip.on{color:#fff; background:linear-gradient(180deg,#4d9bff,#2f7bee); border-color:var(--accent); box-shadow:0 0 10px rgba(90,160,255,.45)}
   .btn{margin:6px 0; height:34px; border-radius:7px; background:linear-gradient(180deg,#7cc0ff,#4b97ff); color:#fff; font-weight:800; font-size:12.5px; display:flex; align-items:center; justify-content:center; box-shadow:0 0 14px rgba(90,160,255,.45)}
   .espbox{position:absolute; z-index:2}
   .togglebtn{
@@ -124,14 +127,15 @@
 <body>
 
 <div>
-  <div class="cap">ESP tab — Neverlose-Pro layout<small>centered glass window · blue glow border · icon sidebar · info card · -/+ sliders · On/Off pill · diamond checks</small></div>
+  <div class="cap">Assist tab — aim assist + hero auto combo<small>hero chips · combo preview · aim sliders · On/Off pills · diamond checks</small></div>
   <div class="stage">
     <div class="togglebtn">T</div>
     <div class="win">
       <div class="title"><b>Tsunde</b><span>Pro</span></div>
       <div class="body">
         <div class="side">
-          <div class="it on"><div class="ico">◎</div>ESP</div>
+          <div class="it on"><div class="ico">⚔</div>Assist</div>
+          <div class="it"><div class="ico">◎</div>ESP</div>
           <div class="it"><div class="ico">⌖</div>Memory</div>
           <div class="it"><div class="ico">◈</div>Room</div>
           <div class="it"><div class="ico">▦</div>Minimap</div>
@@ -142,26 +146,38 @@
         </div>
         <div class="main">
           <div class="info">
-            <div class="ring">◎</div>
-            <div><h3>[ESP]</h3><p>Player, monster &amp; alert overlays.</p></div>
+            <div class="ring">⚔</div>
+            <div><h3>[Assist]</h3><p>Aim assist + hero auto combo.</p></div>
+          </div>
+          <div class="master"><div class="lbl">Aim Assist</div><div class="pill"><div>Off</div><div class="on">On</div></div></div>
+          <div class="slider-row">
+            <div class="sl-top"><span>FOV Radius</span><span class="val">220 px</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:42%"></div><div class="knob" style="left:42%"></div></div><div class="nb">+</div></div>
           </div>
           <div class="slider-row">
-            <div class="sl-top"><span>Fov Camera</span><span class="val">120%</span></div>
-            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div><div class="nb">+</div></div>
+            <div class="sl-top"><span>Smoothing</span><span class="val">35%</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:35%"></div><div class="knob" style="left:35%"></div></div><div class="nb">+</div></div>
           </div>
-          <div class="slider-row">
-            <div class="sl-top"><span>Scale UI</span><span class="val">1.00x</span></div>
-            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:43%"></div><div class="knob" style="left:43%"></div></div><div class="nb">+</div></div>
-          </div>
-          <div class="subtabs"><div class="st on">Player</div><div class="st">Monster</div><div class="st">Alert</div></div>
-          <div class="master"><div class="lbl">Player ESP</div><div class="pill"><div>Off</div><div class="on">On</div></div></div>
           <div class="grid">
-            <div class="ck"><div class="dm"></div>Line</div>
-            <div class="ck on"><div class="dm"></div>Box</div>
-            <div class="ck on"><div class="dm"></div>Health</div>
-            <div class="ck on"><div class="dm"></div>Distance</div>
-            <div class="ck on"><div class="dm"></div>Hero Name</div>
-            <div class="ck on"><div class="dm"></div>Skills Cooldown</div>
+            <div class="ck on"><div class="dm"></div>Visible Only</div>
+            <div class="ck"><div class="dm"></div>Silent Aim</div>
+          </div>
+          <div class="lbl16">Hero</div>
+          <div class="chips">
+            <div class="chip on">Ling</div><div class="chip">Kimmy</div><div class="chip">Fanny</div>
+            <div class="chip">Gusion</div><div class="chip">Lancelot</div><div class="chip">Chou</div>
+            <div class="chip">Kagura</div><div class="chip">Selena</div>
+          </div>
+          <div class="master"><div class="lbl">Auto Combo</div><div class="pill"><div>Off</div><div class="on">On</div></div></div>
+          <div class="note" style="color:#6fb4ff">Loop · auto sword weave</div>
+          <div class="note">Combo: S2 → S1 → AA → S1</div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Combo Delay</span><span class="val">90 ms</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:22%"></div><div class="knob" style="left:22%"></div></div><div class="nb">+</div></div>
+          </div>
+          <div class="grid">
+            <div class="ck on"><div class="dm"></div>Auto Combo</div>
+            <div class="ck on"><div class="dm"></div>Smart Skill</div>
           </div>
         </div>
       </div>
@@ -185,6 +201,7 @@
       <div class="title"><b>Tsunde</b><span>Pro</span></div>
       <div class="body">
         <div class="side">
+          <div class="it"><div class="ico">⚔</div>Assist</div>
           <div class="it"><div class="ico">◎</div>ESP</div>
           <div class="it on"><div class="ico">⌖</div>Memory</div>
           <div class="it"><div class="ico">◈</div>Room</div>
@@ -233,6 +250,7 @@
       <div class="title"><b>Tsunde</b><span>Pro</span></div>
       <div class="body">
         <div class="side">
+          <div class="it"><div class="ico">⚔</div>Assist</div>
           <div class="it"><div class="ico">◎</div>ESP</div>
           <div class="it"><div class="ico">⌖</div>Memory</div>
           <div class="it"><div class="ico">◈</div>Room</div>
@@ -266,6 +284,7 @@
       <div class="title"><b>Tsunde</b><span>Pro</span></div>
       <div class="body">
         <div class="side">
+          <div class="it"><div class="ico">⚔</div>Assist</div>
           <div class="it"><div class="ico">◎</div>ESP</div>
           <div class="it"><div class="ico">⌖</div>Memory</div>
           <div class="it"><div class="ico">◈</div>Room</div>
