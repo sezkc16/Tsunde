@@ -663,6 +663,7 @@ static NSString* ts_lic_state_text(int st) {
     TsundeNav*   navButtons[kTabCount];
     UIScrollView* scroll;
     UIStackView*  contentStack;
+    UIView*       backdrop;
     TsundeEspView* espView;
     CADisplayLink* link;
     int builtTab;
@@ -689,6 +690,16 @@ static NSString* ts_lic_state_text(int st) {
     espView = [[TsundeEspView alloc] initWithFrame:self.view.bounds];
     espView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:espView];
+
+    // Tap outside the panel closes the menu; hidden when menu is closed so the
+    // game gets every touch through the passthrough window.
+    backdrop = [[UIView alloc] initWithFrame:self.view.bounds];
+    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backdrop.backgroundColor = [UIColor clearColor];
+    backdrop.hidden = YES;
+    [backdrop addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                             action:@selector(backdropTapped)]];
+    [self.view addSubview:backdrop];
 
     // floating toggle
     toggleBtn = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -862,6 +873,18 @@ static NSString* ts_lic_state_text(int st) {
     [link invalidate];
 }
 
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskLandscape;
+}
+
+- (BOOL)shouldAutorotate {
+    return YES;
+}
+
+- (UIInterfaceOrientation)preferredInterfaceOrientationForPresentation {
+    return UIInterfaceOrientationLandscapeRight;
+}
+
 - (void)layoutMenu {
     CGRect b = self.view.bounds;
     Runtime* rt = runtime();
@@ -899,6 +922,18 @@ static double ts_mono_ms(void) {
 
 - (void)tick:(CADisplayLink*)l {
     Runtime* rt = runtime();
+    // Keep the overlay window pinned to the game's landscape scene bounds so the
+    // menu/ESP never letterbox or stretch relative to the game viewport.
+    UIWindow* w = self.view.window;
+    if (w && w.windowScene) {
+        CGRect sb = w.windowScene.coordinateSpace.bounds;
+        if (!CGRectEqualToRect(w.frame, sb)) {
+            w.frame = sb;
+        }
+        if (!CGRectEqualToRect(self.view.frame, w.bounds)) {
+            self.view.frame = w.bounds;
+        }
+    }
     // ---- game bridge + assist (runs while menu is closed too) ----
     static double lastMs = 0.0;
     static double lastDragMs = 0.0;
@@ -952,6 +987,7 @@ static double ts_mono_ms(void) {
     }
     headerTitle.text = [NSString stringWithFormat:@"[%s]", kTabTitles[wantTab]];
     menuPanel.hidden = (r->menu_open == 0);
+    backdrop.hidden = (r->menu_open == 0);
     [espView setNeedsDisplay];
 
     if (r->menu_open != 0 &&
@@ -971,6 +1007,10 @@ static double ts_mono_ms(void) {
         return;
     }
     rt->menu_open = rt->menu_open ? 0 : 1;
+}
+
+- (void)backdropTapped {
+    runtime()->menu_open = 0;
 }
 
 - (void)togglePanned:(UIPanGestureRecognizer*)g {
@@ -1449,6 +1489,7 @@ static double ts_mono_ms(void) {
     TsundeRootVC* vc = (TsundeRootVC*)rvc;
     if (v == vc.view) return nil;
     if ([v isDescendantOfView:vc->menuPanel]) return v;
+    if ([v isDescendantOfView:vc->backdrop]) return v;
     if ([v isDescendantOfView:vc->toggleBtn]) return v;
     return nil;
 }
@@ -1457,16 +1498,24 @@ static double ts_mono_ms(void) {
 
 extern "C" void ts_overlay_start(void) {
     if (g_win) return;
-    TsundeWindow* win = nil;
+    UIWindowScene* scene = nil;
     for (UIScene* sc in [UIApplication sharedApplication].connectedScenes) {
-        if ([sc isKindOfClass:[UIWindowScene class]]) {
-            win = [[TsundeWindow alloc] initWithWindowScene:(UIWindowScene*)sc];
-            break;
-        }
+        if (![sc isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene* ws = (UIWindowScene*)sc;
+        if (ws.activationState == UISceneActivationStateForegroundActive) { scene = ws; break; }
+        if (!scene) scene = ws;
     }
-    if (!win) win = [[TsundeWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    if (!scene) {
+        // Scene not attached yet (dylib loads early) — retry on the main queue.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ ts_overlay_start(); });
+        return;
+    }
+    TsundeWindow* win = [[TsundeWindow alloc] initWithWindowScene:scene];
+    win.frame = scene.coordinateSpace.bounds;
     TsundeRootVC* vc = [[TsundeRootVC alloc] init];
     win.rootViewController = vc;
+    vc.view.frame = win.bounds;
     win.windowLevel = UIWindowLevelAlert + 100.0;
     win.opaque = NO;
     win.backgroundColor = [UIColor clearColor];
