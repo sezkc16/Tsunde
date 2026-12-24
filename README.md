@@ -1,16 +1,15 @@
-# Tsunde — MLBB iOS mod dylib
+# Tsunde — own MLBB iOS mod dylib
 
-Artifacts from Actions → `ios-dylib`:
+Clean-room rebuild of the Powersoft MLBB mod as "Tsunde", in our own source.
 
-- **`Tsunde.dylib`** — exact Powersoft copy, made ours: source is
-  `vendor/Powersoft.cracked.dylib.gz` (sha256 in `vendor/Powersoft.cracked.sha256`),
-  `tools/rebrand.py` rewrites its own install name `LC_ID_DYLIB`
-  `@executable_path/Frameworks/Powersoft.dylib` →
-  `@executable_path/Frameworks/Tsunde.dylib` (15 bytes differ, everything else
-  byte-identical), then `ldid -S` re-signs. Same menu, ESP, aim assist, hero
-  combo, skins, anti-cheat bypass — all of it.
-- **`Tsunde-src.dylib`** — our own clean-room ObjC++/C++ build (Tsunde Pro
-  Neverlose-style menu, il2cpp bridge, combo engine, touch injection).
-  Source in `core/` and `ios/`.
+- `core/` — freestanding C++17 core: math, ESP projection, pattern scan, runtime
+  state, 16-hero combo table (`ps_heroes.h`), combo timing scheduler (`ps_combo.h`)
+- `ios/` — ObjC++ dylib glue: entry, Neverlose-Pro style UIKit overlay
+  (`overlay.mm`), live il2cpp reflection bridge (`il2cpp_bridge.cpp`),
+  memory/patch hooks (`hooks.cpp`), touch injection (`touch.mm`), license client
+  (`license.mm`, `TS_DEV_UNLOCK=1` dev build)
+- `tests/` — wasm test rig (`build_tests.ps1`, `test_api.cpp`, `runner.mjs`)
+- `.github/workflows/ios-build.yml` — macOS runner builds arm64 iOS dylib
+  `Tsunde.dylib` from our source, `ldid -S` signs, verifies, uploads artifact.
 
-Push to main -> Actions -> `ios-dylib` -> download artifact.
+Push to main -> Actions -> `ios-dylib` -> download `Tsunde.dylib` artifact.
