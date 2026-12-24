@@ -78,6 +78,7 @@ extern "C" void ts_license_activate(const char* key_cstr) {
     NSURLSessionDataTask* task = [[NSURLSession sharedSession]
         dataTaskWithRequest:req
         completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
+          (void)resp;
           dispatch_async(dispatch_get_main_queue(), ^{
             Runtime* r = runtime();
             r->lic_inflight = 0;
