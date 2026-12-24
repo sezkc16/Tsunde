@@ -20,8 +20,8 @@ $fs.Close()
 $magic = [BitConverter]::ToUInt32($hdr, 0)
 $cputype = [BitConverter]::ToUInt32($hdr, 4)
 $filetype = [BitConverter]::ToUInt32($hdr, 12)
-if ($magic -eq 0xfeedfacf -and $filetype -eq 6) { Write-Host "PASS  MH_DYLIB filetype" } else { Write-Host "FAIL  not an MH_DYLIB (magic=$('{0:x}' -f $magic) type=$filetype)"; $ok = $false }
-if ($cputype -eq 0x0100000c) { Write-Host "PASS  arm64" } else { Write-Host "FAIL  not arm64 (cputype=$('{0:x}' -f $cputype))"; $ok = $false }
+if ((('{0:x}' -f $magic) -eq 'feedfacf') -and $filetype -eq 6) { Write-Host "PASS  MH_DYLIB filetype" } else { Write-Host "FAIL  not an MH_DYLIB (magic=$('{0:x}' -f $magic) type=$filetype)"; $ok = $false }
+if (('{0:x}' -f $cputype) -eq '100000c') { Write-Host "PASS  arm64" } else { Write-Host "FAIL  not arm64 (cputype=$('{0:x}' -f $cputype))"; $ok = $false }
 $obj = & llvm-objdump --macho --private-headers $Dylib 2>&1 | Out-String
 if ($obj -match 'LC_CODE_SIGNATURE' -or $obj -match 'code signature') { Write-Host "PASS  LC_CODE_SIGNATURE present" } else { Write-Host "WARN  no LC_CODE_SIGNATURE (unsigned)" }
 
