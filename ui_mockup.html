@@ -2,168 +2,167 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Tsunde — Neverlose-style sidebar menu mockup</title>
+<title>Tsunde — Neverlose-Pro style menu</title>
 <style>
   :root{
-    --accent:#5c9eff;
-    --accent-soft:rgba(92,158,255,.14);
-    --accent-dim:#8cb8ff;
-    --panel:#0b0d14;
-    --panel-2:#10131d;
-    --border:#242a3d;
-    --row:#151927;
-    --track:#2a2f42;
-    --txt:#e9ecf5;
-    --muted:#7f8598;
-    --green:#59e68a;
-    --red:#ff5d6c;
-    --amber:#ffb020;
+    --accent:#6fb4ff;
+    --accent-2:#4d9bff;
+    --line:rgba(120,160,230,.28);
+    --panel:rgba(12,18,34,.88);
+    --panel-2:rgba(9,14,27,.92);
+    --txt:#eaf0ff;
+    --muted:#9aa6c0;
+    --dim:#6e7a96;
   }
   *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
   body{
-    margin:0; min-height:100vh; padding:32px 16px 60px;
-    background:radial-gradient(1200px 800px at 70% 30%, #27324d 0%, #12172a 45%, #070a12 100%);
+    margin:0; min-height:100vh; padding:28px 16px 60px;
+    background:radial-gradient(900px 600px at 60% 30%, #1d2c4a 0%, #0c1222 50%, #05070e 100%);
     font-family:-apple-system,"SF Pro Text","Segoe UI",Roboto,sans-serif; color:var(--txt);
-    display:flex; flex-direction:column; align-items:center; gap:44px;
+    display:flex; flex-direction:column; align-items:center; gap:40px;
   }
-  .cap-h{font-size:16px;font-weight:700;color:#dfe6ff;text-align:center}
-  .cap-h small{display:block;font-weight:400;color:#7c8294;font-size:12px;margin-top:6px}
-  .phone{
-    position:relative; width:390px; height:710px; border-radius:30px; flex:0 0 auto;
-    background:linear-gradient(160deg,#2a3350,#0c101d 60%);
-    box-shadow:0 40px 80px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.08);
-    overflow:hidden;
+  .cap{font-size:15px;font-weight:700;color:#dfe8ff;text-align:center}
+  .cap small{display:block;font-weight:400;color:#7885a1;font-size:12px;margin-top:5px}
+  .stage{
+    position:relative; width:760px; height:420px; border-radius:18px; overflow:hidden; flex:0 0 auto;
+    background:
+      radial-gradient(400px 240px at 20% 80%, rgba(90,150,220,.25), transparent 70%),
+      radial-gradient(500px 300px at 85% 20%, rgba(120,160,255,.16), transparent 70%),
+      linear-gradient(150deg,#2a4062,#121a2e 65%);
+    box-shadow:0 30px 70px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.07);
   }
-  .phone:before{
+  /* game backdrop deco */
+  .stage:before{
     content:""; position:absolute; inset:0;
     background:
-      radial-gradient(400px 260px at 30% 75%, rgba(92,158,255,.12), transparent 70%),
-      radial-gradient(500px 300px at 80% 20%, rgba(255,120,80,.08), transparent 70%);
+      repeating-linear-gradient(115deg, rgba(255,255,255,.02) 0 2px, transparent 2px 9px),
+      radial-gradient(circle at 78% 66%, rgba(255,180,90,.16) 0 8px, transparent 9px),
+      radial-gradient(circle at 30% 30%, rgba(160,210,255,.14) 0 5px, transparent 6px);
   }
-  .toggle{
-    position:absolute; left:14px; top:16px; width:46px; height:46px; border-radius:12px;
-    background:rgba(15,17,26,.88); border:1px solid rgba(92,158,255,.9);
-    color:var(--accent-dim); font-weight:800; font-size:20px; display:flex; align-items:center; justify-content:center;
-    z-index:8;
-  }
-  /* ---------- Neverlose-style window: sidebar left, content right ---------- */
   .win{
-    position:absolute; left:14px; right:14px; top:74px; bottom:14px;
-    background:rgba(11,13,20,.97); border:1px solid var(--border); border-radius:16px;
-    box-shadow:0 18px 40px rgba(0,0,0,.55);
-    display:flex; overflow:hidden; z-index:4;
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:640px; height:350px;
+    background:linear-gradient(180deg, rgba(14,21,40,.86), rgba(8,12,24,.9));
+    border:1px solid rgba(110,160,255,.55);
+    border-radius:12px;
+    box-shadow:0 0 0 1px rgba(70,120,220,.25), 0 0 28px rgba(70,130,255,.35), inset 0 0 40px rgba(40,80,160,.12);
+    backdrop-filter:blur(6px);
+    display:flex; flex-direction:column;
   }
+  .title{
+    height:36px; flex:0 0 36px; display:flex; align-items:center; justify-content:center; gap:6px;
+    font-size:17px; letter-spacing:.3px;
+  }
+  .title b{color:#cfe3ff;font-weight:700}
+  .title span{color:#fff;font-size:12px;font-weight:600;margin-top:2px}
+  .body{flex:1; display:flex; min-height:0}
   .side{
-    width:96px; flex:0 0 96px; background:var(--panel-2);
-    border-right:1px solid var(--border); display:flex; flex-direction:column;
-    padding:12px 8px 10px;
+    width:86px; flex:0 0 86px; padding:6px 8px 8px; display:flex; flex-direction:column; gap:2px;
+    border-right:1px solid rgba(120,160,230,.12);
   }
-  .logo{
-    font-size:15px; font-weight:900; letter-spacing:1.2px; color:var(--accent);
-    text-align:center; padding:2px 0 10px;
+  .side .it{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    height:36px; border-radius:8px; color:var(--dim); font-size:9.5px; font-weight:600;
   }
-  .logo small{display:block;font-size:9px;font-weight:600;color:var(--muted);letter-spacing:2px;margin-top:2px}
-  .nav{display:flex; flex-direction:column; gap:4px; flex:1}
-  .nav .item{
-    display:flex; align-items:center; gap:8px; padding:9px 9px; border-radius:9px;
-    font-size:12px; font-weight:600; color:var(--muted); position:relative;
+  .side .it .ico{font-size:14px; line-height:1}
+  .side .it.on{
+    background:linear-gradient(180deg, rgba(90,150,255,.55), rgba(60,110,220,.45));
+    color:#fff; box-shadow:0 0 14px rgba(80,140,255,.45), inset 0 0 0 1px rgba(150,200,255,.5);
   }
-  .nav .item .ic{width:16px;height:16px;flex:0 0 16px;opacity:.85}
-  .nav .item.on{
-    background:var(--accent-soft); color:#fff;
+  .main{flex:1; min-width:0; padding:2px 16px 10px 16px; overflow:hidden; display:flex; flex-direction:column}
+  .info{
+    display:flex; align-items:center; gap:12px; border:1px solid var(--line); border-radius:9px;
+    padding:8px 12px; margin-bottom:10px; background:rgba(10,16,30,.5);
   }
-  .nav .item.on:before{
-    content:""; position:absolute; left:-8px; top:7px; bottom:7px; width:3px;
-    border-radius:0 3px 3px 0; background:var(--accent);
+  .info .ring{
+    width:30px; height:30px; border-radius:50%; border:1.5px solid var(--accent);
+    display:flex; align-items:center; justify-content:center; flex:0 0 30px;
+    box-shadow:0 0 10px rgba(90,150,255,.4); color:var(--accent); font-size:13px;
   }
-  .nav .item.on .ic{opacity:1}
-  .side-foot{
-    font-size:9px; color:var(--muted); text-align:center; padding-top:8px;
-    border-top:1px solid var(--border); line-height:1.5;
+  .info h3{margin:0; font-size:13.5px; font-weight:700; color:#fff}
+  .info p{margin:2px 0 0; font-size:11px; color:var(--muted)}
+  .slider-row{margin-bottom:8px}
+  .sl-top{display:flex; justify-content:space-between; align-items:center; font-size:12px; margin-bottom:3px}
+  .sl-top .val{color:var(--accent); font-weight:700}
+  .sl-line{display:flex; align-items:center; gap:8px}
+  .nb{
+    width:18px; height:18px; border-radius:5px; background:rgba(16,24,44,.9);
+    border:1px solid rgba(110,150,220,.25); color:#9db7e0; font-size:12px; line-height:15px;
+    text-align:center; font-weight:700; flex:0 0 18px;
   }
-  .main{flex:1; min-width:0; display:flex; flex-direction:column}
-  .top{
-    display:flex; align-items:center; justify-content:space-between;
-    padding:12px 14px 10px; border-bottom:1px solid var(--border);
+  .track{position:relative; flex:1; height:5px; border-radius:3px; background:rgba(40,55,90,.85)}
+  .fill{position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:linear-gradient(90deg,#3d7fe0,#8cc4ff); box-shadow:0 0 8px rgba(90,160,255,.6)}
+  .knob{position:absolute; top:50%; width:12px; height:12px; border-radius:3px; transform:translate(-50%,-50%) rotate(45deg); background:#bcdcff; box-shadow:0 0 8px rgba(120,180,255,.8)}
+  .subtabs{display:flex; gap:0; margin-top:2px; border-bottom:1px solid rgba(120,160,230,.2)}
+  .subtabs .st{padding:6px 14px; font-size:12px; color:var(--muted); font-weight:600}
+  .subtabs .st.on{color:var(--accent); box-shadow:inset 0 -2px 0 var(--accent)}
+  .master{display:flex; align-items:center; justify-content:space-between; margin:9px 0}
+  .master .lbl{font-size:12.5px}
+  .pill{display:flex; background:rgba(8,12,24,.85); border:1px solid rgba(110,150,220,.3); border-radius:6px; overflow:hidden; font-size:11px; font-weight:700}
+  .pill div{padding:4px 12px; color:var(--muted)}
+  .pill .on{background:linear-gradient(180deg,#7cc0ff,#4b97ff); color:#fff; box-shadow:0 0 10px rgba(90,160,255,.6)}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:5px 24px; padding:2px 4px}
+  .ck{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--txt)}
+  .ck .dm{
+    width:12px; height:12px; transform:rotate(45deg); border-radius:2px; flex:0 0 12px;
+    border:1.5px solid #5d6f96; background:transparent;
   }
-  .top .title{font-size:14px; font-weight:800; letter-spacing:.3px}
-  .top .who{font-size:10px; color:var(--muted)}
-  .top .who b{color:var(--green); font-weight:700}
-  .body{flex:1; overflow:hidden; padding:4px 0 8px}
-  .sec{
-    font-size:10px; font-weight:800; letter-spacing:.9px; text-transform:uppercase;
-    color:var(--accent-dim); padding:10px 14px 4px;
-  }
-  .row{display:flex; align-items:center; justify-content:space-between; padding:0 14px; height:38px; font-size:13px}
-  .sw{width:44px;height:26px;border-radius:14px;background:#2b3044;position:relative;flex:0 0 auto}
-  .sw:after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.35)}
-  .sw.on{background:var(--accent)}
-  .sw.on:after{left:20px}
-  .slider{padding:5px 14px 8px}
-  .sl-head{display:flex; justify-content:space-between; font-size:13px}
-  .sl-val{font-size:12px; font-weight:800; color:var(--accent-dim)}
-  .sl-track{margin-top:7px; height:4px; border-radius:2px; background:var(--track); position:relative}
-  .sl-fill{position:absolute; left:0; top:0; height:4px; border-radius:2px; background:var(--accent)}
-  .sl-knob{position:absolute; top:-7px; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow:0 2px 6px rgba(0,0,0,.5); transform:translateX(-50%)}
-  .note{font-size:12px; padding:5px 14px; line-height:1.4; color:var(--muted)}
-  .field{margin:8px 14px 4px; height:36px; border-radius:8px; background:var(--row); color:#fff; display:flex; align-items:center; padding:0 10px; font-size:13px}
-  .field.ph{color:#5f6478}
-  .btn{margin:8px 14px 4px; height:38px; border-radius:8px; background:var(--accent); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center}
-  .key{font-size:10px; color:var(--muted); padding:2px 14px 8px}
-  .key b{color:#c7cde0; background:var(--row); border:1px solid var(--border); border-radius:4px; padding:1px 5px; font-weight:700}
-  /* ESP preview bits */
+  .ck.on .dm{border-color:var(--accent); background:rgba(90,150,255,.35); box-shadow:0 0 8px rgba(90,160,255,.6)}
+  .lbl16{font-size:12.5px; font-weight:600; color:#dfe8ff; margin:6px 0 4px}
+  .note{font-size:11.5px; color:var(--muted); line-height:1.5; padding:3px 0}
+  .field{margin:6px 0; height:32px; border-radius:7px; background:rgba(16,24,44,.9); border:1px solid rgba(110,150,220,.25); color:#fff; display:flex; align-items:center; padding:0 10px; font-size:12px}
+  .field.ph{color:#5f6b86}
+  .btn{margin:6px 0; height:34px; border-radius:7px; background:linear-gradient(180deg,#7cc0ff,#4b97ff); color:#fff; font-weight:800; font-size:12.5px; display:flex; align-items:center; justify-content:center; box-shadow:0 0 14px rgba(90,160,255,.45)}
   .espbox{position:absolute; z-index:2}
-  .fps{position:absolute; right:16px; top:22px; font-size:11px; color:#9fb0d0; z-index:3}
+  .togglebtn{
+    position:absolute; left:14px; top:14px; width:40px; height:40px; border-radius:10px;
+    background:rgba(12,18,34,.88); border:1px solid rgba(110,160,255,.85); color:#a8ccff;
+    font-weight:900; font-size:17px; display:flex; align-items:center; justify-content:center; z-index:6;
+  }
 </style>
 </head>
 <body>
 
 <div>
-  <div class="cap-h">Combat — sidebar left, content right (Neverlose layout)<small>96px sidebar · icons + labels · active item accent bar · header shows license user</small></div>
-  <div class="phone">
-    <div class="fps">60 fps</div>
-    <div class="toggle">T</div>
+  <div class="cap">ESP tab — Neverlose-Pro layout<small>centered glass window · blue glow border · icon sidebar · info card · -/+ sliders · On/Off pill · diamond checks</small></div>
+  <div class="stage">
+    <div class="togglebtn">T</div>
     <div class="win">
-      <div class="side">
-        <div class="logo">TSUNDE<small>MOD</small></div>
-        <div class="nav">
-          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
+      <div class="title"><b>Tsunde</b><span>Pro</span></div>
+      <div class="body">
+        <div class="side">
+          <div class="it on"><div class="ico">◎</div>ESP</div>
+          <div class="it"><div class="ico">⌖</div>Memory</div>
+          <div class="it"><div class="ico">◈</div>Room</div>
+          <div class="it"><div class="ico">▦</div>Minimap</div>
+          <div class="it"><div class="ico">◉</div>Stream</div>
+          <div class="it"><div class="ico">◍</div>Account</div>
+          <div class="it"><div class="ico">♢</div>Skins</div>
+          <div class="it"><div class="ico">✦</div>Settings</div>
         </div>
-        <div class="side-foot">INSERT<br>toggle</div>
-      </div>
-      <div class="main">
-        <div class="top">
-          <div class="title">COMBAT</div>
-          <div class="who">user <b>tsunde</b></div>
-        </div>
-        <div class="body">
-          <div class="sec">Aim assist</div>
-          <div class="row"><span>Aim Assist</span><div class="sw on"></div></div>
-          <div class="row"><span>Visible Check Only</span><div class="sw on"></div></div>
-          <div class="row"><span>Silent Aim</span><div class="sw"></div></div>
-          <div class="slider">
-            <div class="sl-head"><span>FOV Radius (px)</span><span class="sl-val">220</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:46%"></div><div class="sl-knob" style="left:46%"></div></div>
+        <div class="main">
+          <div class="info">
+            <div class="ring">◎</div>
+            <div><h3>[ESP]</h3><p>Player, monster &amp; alert overlays.</p></div>
           </div>
-          <div class="slider">
-            <div class="sl-head"><span>Smoothing (%)</span><span class="sl-val">35</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:34%"></div><div class="sl-knob" style="left:34%"></div></div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Fov Camera</span><span class="val">120%</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div><div class="nb">+</div></div>
           </div>
-          <div class="slider">
-            <div class="sl-head"><span>Max Distance (m)</span><span class="sl-val">60</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:18%"></div><div class="sl-knob" style="left:18%"></div></div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Scale UI</span><span class="val">1.00x</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:43%"></div><div class="knob" style="left:43%"></div></div><div class="nb">+</div></div>
           </div>
-          <div class="sec">Hero</div>
-          <div class="row"><span>Hero Combo</span><div class="sw"></div></div>
-          <div class="row"><span>Smart Skill</span><div class="sw"></div></div>
-          <div class="slider">
-            <div class="sl-head"><span>Combo Delay (ms)</span><span class="sl-val">80</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:16%"></div><div class="sl-knob" style="left:16%"></div></div>
+          <div class="subtabs"><div class="st on">Player</div><div class="st">Monster</div><div class="st">Alert</div></div>
+          <div class="master"><div class="lbl">Player ESP</div><div class="pill"><div>Off</div><div class="on">On</div></div></div>
+          <div class="grid">
+            <div class="ck"><div class="dm"></div>Line</div>
+            <div class="ck on"><div class="dm"></div>Box</div>
+            <div class="ck on"><div class="dm"></div>Health</div>
+            <div class="ck on"><div class="dm"></div>Distance</div>
+            <div class="ck on"><div class="dm"></div>Hero Name</div>
+            <div class="ck on"><div class="dm"></div>Skills Cooldown</div>
           </div>
-          <div class="key">hotkey <b>F1</b> aim · <b>F2</b> combo</div>
         </div>
       </div>
     </div>
@@ -171,59 +170,55 @@
 </div>
 
 <div>
-  <div class="cap-h">Visuals — ESP preview behind the window<small>transparent ESP layer under the menu: box · health · head · distance · FOV ring</small></div>
-  <div class="phone">
-    <div class="fps">60 fps</div>
-    <!-- preview ESP on the transparent layer -->
-    <div class="espbox" style="left:272px;top:170px;width:52px;height:100px;border:1.5px solid rgba(255,93,108,.95);border-radius:2px"></div>
-    <div class="espbox" style="left:256px;top:170px;width:8px;height:100px;border-radius:2px;background:rgba(0,0,0,.6)">
-      <div style="position:absolute;left:1px;bottom:1px;width:6px;height:72%;background:#59e68a"></div>
-    </div>
-    <div class="espbox" style="left:280px;top:156px;width:12px;height:12px;border:1.5px solid rgba(255,93,108,.95);border-radius:50%"></div>
-    <div class="espbox" style="left:288px;top:136px;width:30px;text-align:center;color:#ff5d6c;font-size:11px;font-weight:800">24m</div>
-    <div class="espbox" style="left:58px;top:520px;width:46px;height:92px;border:1.5px solid rgba(255,93,108,.95);border-radius:2px"></div>
-    <div class="espbox" style="left:44px;top:520px;width:8px;height:92px;border-radius:2px;background:rgba(0,0,0,.6)">
-      <div style="position:absolute;left:1px;bottom:1px;width:6px;height:45%;background:#ffb020"></div>
-    </div>
-    <div class="espbox" style="left:65px;top:500px;width:30px;text-align:center;color:#ff5d6c;font-size:11px;font-weight:800">61m</div>
-    <div class="espbox" style="left:156px;top:40px;width:78px;height:78px;border:1.2px solid rgba(92,158,255,.55);border-radius:50%"></div>
+  <div class="cap">Memory tab + ESP preview behind the window<small>transparent ESP layer drawn on the game before the menu</small></div>
+  <div class="stage">
+    <div class="espbox" style="left:560px;top:110px;width:44px;height:86px;border:1.5px solid rgba(255,90,110,.95);border-radius:2px"></div>
+    <div class="espbox" style="left:546px;top:110px;width:7px;height:86px;border-radius:2px;background:rgba(0,0,0,.6)"><div style="position:absolute;left:1px;bottom:1px;width:5px;height:72%;background:#59e68a"></div></div>
+    <div class="espbox" style="left:572px;top:98px;width:20px;height:20px;border:1.5px solid rgba(255,90,110,.95);border-radius:50%"></div>
+    <div class="espbox" style="left:567px;top:82px;width:30px;text-align:center;color:#ff5d6c;font-size:10px;font-weight:800">24m</div>
+    <div class="espbox" style="left:110px;top:250px;width:38px;height:76px;border:1.5px solid rgba(255,90,110,.95);border-radius:2px"></div>
+    <div class="espbox" style="left:98px;top:250px;width:7px;height:76px;border-radius:2px;background:rgba(0,0,0,.6)"><div style="position:absolute;left:1px;bottom:1px;width:5px;height:45%;background:#ffb020"></div></div>
+    <div class="espbox" style="left:330px;top:150px;width:74px;height:74px;border:1.2px solid rgba(111,180,255,.55);border-radius:50%"></div>
 
-    <div class="toggle">T</div>
+    <div class="togglebtn">T</div>
     <div class="win">
-      <div class="side">
-        <div class="logo">TSUNDE<small>MOD</small></div>
-        <div class="nav">
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
-          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
+      <div class="title"><b>Tsunde</b><span>Pro</span></div>
+      <div class="body">
+        <div class="side">
+          <div class="it"><div class="ico">◎</div>ESP</div>
+          <div class="it on"><div class="ico">⌖</div>Memory</div>
+          <div class="it"><div class="ico">◈</div>Room</div>
+          <div class="it"><div class="ico">▦</div>Minimap</div>
+          <div class="it"><div class="ico">◉</div>Stream</div>
+          <div class="it"><div class="ico">◍</div>Account</div>
+          <div class="it"><div class="ico">♢</div>Skins</div>
+          <div class="it"><div class="ico">✦</div>Settings</div>
         </div>
-        <div class="side-foot">INSERT<br>toggle</div>
-      </div>
-      <div class="main">
-        <div class="top">
-          <div class="title">VISUALS</div>
-          <div class="who">user <b>tsunde</b></div>
-        </div>
-        <div class="body">
-          <div class="sec">Esp</div>
-          <div class="row"><span>Box + Head</span><div class="sw on"></div></div>
-          <div class="row"><span>Skeleton</span><div class="sw on"></div></div>
-          <div class="row"><span>Health Bar</span><div class="sw on"></div></div>
-          <div class="row"><span>Distance</span><div class="sw on"></div></div>
-          <div class="row"><span>Snap Lines</span><div class="sw"></div></div>
-          <div class="row"><span>Enemy Only</span><div class="sw on"></div></div>
-          <div class="row"><span>Ignore Visibility</span><div class="sw"></div></div>
-          <div class="row"><span>Map Radar</span><div class="sw"></div></div>
-          <div class="slider">
-            <div class="sl-head"><span>ESP Max Distance (m)</span><span class="sl-val">120</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:38%"></div><div class="sl-knob" style="left:38%"></div></div>
+        <div class="main">
+          <div class="info">
+            <div class="ring">⌖</div>
+            <div><h3>[Memory]</h3><p>Aim assist, combo &amp; skill automation.</p></div>
           </div>
-          <div class="slider">
-            <div class="sl-head"><span>Box Width (%)</span><span class="sl-val">45</span></div>
-            <div class="sl-track"><div class="sl-fill" style="width:36%"></div><div class="sl-knob" style="left:36%"></div></div>
+          <div class="slider-row">
+            <div class="sl-top"><span>FOV Radius</span><span class="val">220 px</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:42%"></div><div class="knob" style="left:42%"></div></div><div class="nb">+</div></div>
           </div>
-          <div class="key">hotkey <b>F3</b> esp</div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Smoothing</span><span class="val">35%</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:35%"></div><div class="knob" style="left:35%"></div></div><div class="nb">+</div></div>
+          </div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Max Distance</span><span class="val">60 m</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:19%"></div><div class="knob" style="left:19%"></div></div><div class="nb">+</div></div>
+          </div>
+          <div class="subtabs"><div class="st on">Combat</div><div class="st">Hero</div></div>
+          <div class="master"><div class="lbl">Aim Assist</div><div class="pill"><div class="on">On</div><div>Off</div></div></div>
+          <div class="grid">
+            <div class="ck on"><div class="dm"></div>Visible Only</div>
+            <div class="ck"><div class="dm"></div>Silent Aim</div>
+            <div class="ck"><div class="dm"></div>Hero Combo</div>
+            <div class="ck"><div class="dm"></div>Smart Skill</div>
+          </div>
         </div>
       </div>
     </div>
@@ -231,36 +226,71 @@
 </div>
 
 <div>
-  <div class="cap-h">Config — license + profiles<small>locked state: key field + Activate; unlocked: save/load JSON profile</small></div>
-  <div class="phone">
-    <div class="toggle">T</div>
+  <div class="cap">Account tab — locked state<small>license screen inside the same window frame</small></div>
+  <div class="stage">
+    <div class="togglebtn">T</div>
     <div class="win">
-      <div class="side">
-        <div class="logo">TSUNDE<small>MOD</small></div>
-        <div class="nav">
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>Combat</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>Visuals</div>
-          <div class="item"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5z"/></svg>Misc</div>
-          <div class="item on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Config</div>
+      <div class="title"><b>Tsunde</b><span>Pro</span></div>
+      <div class="body">
+        <div class="side">
+          <div class="it"><div class="ico">◎</div>ESP</div>
+          <div class="it"><div class="ico">⌖</div>Memory</div>
+          <div class="it"><div class="ico">◈</div>Room</div>
+          <div class="it"><div class="ico">▦</div>Minimap</div>
+          <div class="it"><div class="ico">◉</div>Stream</div>
+          <div class="it on"><div class="ico">◍</div>Account</div>
+          <div class="it"><div class="ico">♢</div>Skins</div>
+          <div class="it"><div class="ico">✦</div>Settings</div>
         </div>
-        <div class="side-foot">INSERT<br>toggle</div>
-      </div>
-      <div class="main">
-        <div class="top">
-          <div class="title">CONFIG</div>
-          <div class="who">status <b style="color:var(--red)">locked</b></div>
-        </div>
-        <div class="body">
-          <div class="sec">License</div>
-          <div class="note" style="color:var(--red)">Not activated</div>
+        <div class="main">
+          <div class="info">
+            <div class="ring">◍</div>
+            <div><h3>[Account]</h3><p>License activation and device binding.</p></div>
+          </div>
+          <div class="note" style="color:#ff5d6c;font-weight:700">Not activated</div>
           <div class="field ph">License key</div>
           <div class="btn">Activate</div>
           <div class="note">POST /api/validate → expires_at, duration_days, sig</div>
-          <div class="note">Device ID: IDFV (keychain)</div>
-          <div class="sec">Profile</div>
-          <div class="row"><span>Default</span><div class="sw on"></div></div>
-          <div class="row"><span>Auto Load</span><div class="sw on"></div></div>
-          <div class="note">config.json · saved on change</div>
+          <div class="note" style="color:#7885a1">Device ID: IDFV · cached for offline grace until expiry</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div>
+  <div class="cap">Settings tab — UI scale · hotkey · config profile<small>scale slider drives the whole overlay size</small></div>
+  <div class="stage">
+    <div class="togglebtn">T</div>
+    <div class="win">
+      <div class="title"><b>Tsunde</b><span>Pro</span></div>
+      <div class="body">
+        <div class="side">
+          <div class="it"><div class="ico">◎</div>ESP</div>
+          <div class="it"><div class="ico">⌖</div>Memory</div>
+          <div class="it"><div class="ico">◈</div>Room</div>
+          <div class="it"><div class="ico">▦</div>Minimap</div>
+          <div class="it"><div class="ico">◉</div>Stream</div>
+          <div class="it"><div class="ico">◍</div>Account</div>
+          <div class="it"><div class="ico">♢</div>Skins</div>
+          <div class="it on"><div class="ico">✦</div>Settings</div>
+        </div>
+        <div class="main">
+          <div class="info">
+            <div class="ring">✦</div>
+            <div><h3>[Settings]</h3><p>Overlay scale, hotkey, config profile.</p></div>
+          </div>
+          <div class="slider-row">
+            <div class="sl-top"><span>Scale UI</span><span class="val">1.07x</span></div>
+            <div class="sl-line"><div class="nb">−</div><div class="track"><div class="fill" style="width:53%"></div><div class="knob" style="left:53%"></div></div><div class="nb">+</div></div>
+          </div>
+          <div class="master"><div class="lbl">Streamer Mode</div><div class="pill"><div>Off</div><div class="on">On</div></div></div>
+          <div class="master"><div class="lbl">Safe Mode</div><div class="pill"><div>Off</div><div>On</div></div></div>
+          <div class="grid">
+            <div class="ck on"><div class="dm"></div>Auto Load Config</div>
+            <div class="ck on"><div class="dm"></div>Save On Change</div>
+          </div>
+          <div class="note" style="color:#7885a1">config.json · hotkey INSERT · Tsunde Prof</div>
         </div>
       </div>
     </div>

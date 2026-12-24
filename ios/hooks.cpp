@@ -31,9 +31,9 @@ extern "C" void ts_invalidate_icache(void* addr, unsigned long size) {
 extern "C" long ts_read_mem(unsigned long long addr, void* out, unsigned long size) {
     if (!out || size == 0 || addr == 0) return -1;
     vm_size_t got = 0;
-    kern_return_t kr = mach_vm_read_overwrite(
-        mach_task_self(), (mach_vm_address_t)addr, (mach_vm_size_t)size,
-        (mach_vm_address_t)(uintptr_t)out, &got);
+    kern_return_t kr = vm_read_overwrite(
+        mach_task_self(), (vm_address_t)addr, (vm_size_t)size,
+        (vm_address_t)(uintptr_t)out, &got);
     if (kr != KERN_SUCCESS || got != size) return -2;
     return (long)size;
 }
@@ -82,6 +82,8 @@ struct TsPatch {
     int len;
     int applied;
 };
+
+extern "C" int ts_patch_restore(TsPatch* p);
 
 extern "C" int ts_patch_apply(TsPatch* p, unsigned long long addr, const void* bytes, int len) {
     if (!p || !bytes || len <= 0 || len > 16 || addr == 0) return 0;

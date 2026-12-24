@@ -23,6 +23,11 @@ enum FeatureId {
     F_ANTICHEAT_BYPASS,
     F_STREAMER_MODE,
     F_SAFE_MODE,
+    F_ESP_NAME,
+    F_ESP_SKILLCD,
+    F_ESP_MONSTER,
+    F_ESP_ALERT,
+    F_SKIN_UNLOCK,
     F_COUNT
 };
 
@@ -51,6 +56,11 @@ static inline const FeatureDef* feature_defs() {
         {F_ANTICHEAT_BYPASS,    "anticheat_bypass",     "Anti-Cheat Bypass",  true},
         {F_STREAMER_MODE,       "streamer_mode",        "Streamer Mode",      false},
         {F_SAFE_MODE,           "safe_mode",            "Safe Mode",          false},
+        {F_ESP_NAME,            "esp_name",             "Hero Name",          true},
+        {F_ESP_SKILLCD,         "esp_skillcd",          "Skills Cooldown",    false},
+        {F_ESP_MONSTER,         "esp_monster",          "Monster ESP",        true},
+        {F_ESP_ALERT,           "esp_alert",            "Alert ESP",          false},
+        {F_SKIN_UNLOCK,         "skin_unlock",          "Skin Unlock",        false},
     };
     return defs;
 }
@@ -64,6 +74,8 @@ struct Config {
     int  esp_width_pct;  // box width as % of height
     int  menu_key;       // keycode that toggles the menu
     int  combo_delay_ms; // hero combo step delay
+    int  ui_scale_pct;   // overlay scale, percent of base
+    int  cam_fov_pct;    // FOV camera adjust, percent of default
 };
 
 static inline void config_defaults(Config* c) {
@@ -77,6 +89,8 @@ static inline void config_defaults(Config* c) {
     c->esp_width_pct = 45;
     c->menu_key = 0x2D; // VK_INSERT equivalent on the iOS overlay header
     c->combo_delay_ms = 80;
+    c->ui_scale_pct = 100;
+    c->cam_fov_pct = 100;
 }
 
 // config_set: applies a parsed JSON object over the defaults. Unknown keys
@@ -97,6 +111,8 @@ static inline void config_apply_json(Config* c, const JsonObj* o) {
     if (json_get_int(o, "esp_width_pct", &iv)) c->esp_width_pct = (int)clampf((float)iv, 20.0f, 90.0f);
     if (json_get_int(o, "menu_key", &iv))      c->menu_key = (int)iv;
     if (json_get_int(o, "combo_delay_ms", &iv)) c->combo_delay_ms = (int)clampf((float)iv, 20.0f, 1000.0f);
+    if (json_get_int(o, "ui_scale_pct", &iv))  c->ui_scale_pct = (int)clampf((float)iv, 70.0f, 140.0f);
+    if (json_get_int(o, "cam_fov_pct", &iv))   c->cam_fov_pct = (int)clampf((float)iv, 80.0f, 160.0f);
 }
 
 // config_load: full pipeline from a JSON string. Returns false (defaults kept)
@@ -132,6 +148,8 @@ static inline int config_save(const Config* c, char* buf, int cap) {
     jw_key(&w, "esp_width_pct", false);  jw_int(&w, c->esp_width_pct);
     jw_key(&w, "menu_key", false);       jw_int(&w, c->menu_key);
     jw_key(&w, "combo_delay_ms", false); jw_int(&w, c->combo_delay_ms);
+    jw_key(&w, "ui_scale_pct", false);   jw_int(&w, c->ui_scale_pct);
+    jw_key(&w, "cam_fov_pct", false);    jw_int(&w, c->cam_fov_pct);
     jw_ch(&w, '}');
     if (w.overflow) return -1;
     return w.len;
