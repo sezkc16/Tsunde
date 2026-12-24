@@ -13,6 +13,12 @@ using namespace ps;
 #define TS_LICENSE_URL "https://tsunde.example.invalid/api/validate"
 #endif
 
+// Dev unlock: 1 = menu opens without a license key (license server not wired yet).
+// Flip to 0 (or build with -DTS_DEV_UNLOCK=0) when the server goes live.
+#ifndef TS_DEV_UNLOCK
+#define TS_DEV_UNLOCK 1
+#endif
+
 static NSString* ts_device_id(void) {
     NSUserDefaults* d = [NSUserDefaults standardUserDefaults];
     NSString* v = [d stringForKey:@"tsunde_device_id"];
@@ -26,6 +32,13 @@ static NSString* ts_device_id(void) {
 
 extern "C" void ts_license_boot(void) {
     Runtime* rt = runtime();
+#if TS_DEV_UNLOCK
+    rt->lic_state = LIC_OK;
+    rt->lic_info.valid = true;
+    rt->lic_info.expires_at = 0;
+    str_copy(rt->lic_info.message, "dev unlock", JSON_STR_LEN);
+    return;
+#endif
     rt->lic_state = LIC_INVALID_KEY;
     NSString* cached = [[NSUserDefaults standardUserDefaults] stringForKey:@"tsunde_lic_cache"];
     if (cached.length > 0) {

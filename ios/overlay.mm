@@ -1209,10 +1209,14 @@ static double ts_mono_ms(void) {
         if (rt->lic_state == LIC_OK) {
             long long exp = (long long)rt->lic_info.expires_at;
             if (exp <= 0) exp = (long long)rt->lic.expires_at;
-            NSDate* d = [NSDate dateWithTimeIntervalSince1970:(NSTimeInterval)exp];
-            NSDateFormatter* f = [[NSDateFormatter alloc] init];
-            f.dateFormat = @"yyyy-MM-dd HH:mm";
-            [self addNote:[NSString stringWithFormat:@"Expires: %@", [f stringFromDate:d]] color:TS_TXT];
+            if (exp <= 0) {
+                [self addNote:@"Expiry: dev build (no license required)" color:TS_TXT];
+            } else {
+                NSDate* d = [NSDate dateWithTimeIntervalSince1970:(NSTimeInterval)exp];
+                NSDateFormatter* f = [[NSDateFormatter alloc] init];
+                f.dateFormat = @"yyyy-MM-dd HH:mm";
+                [self addNote:[NSString stringWithFormat:@"Expires: %@", [f stringFromDate:d]] color:TS_TXT];
+            }
         } else {
             keyField = [[UITextField alloc] initWithFrame:CGRectZero];
             keyField.translatesAutoresizingMaskIntoConstraints = NO;
