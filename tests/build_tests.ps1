@@ -10,7 +10,7 @@ $env:Path = "C:\Program Files\LLVM\bin;" + $env:Path
 & clang --target=wasm32 -nostdlib -O2 -std=c++17 -fno-exceptions -fno-rtti `
   -Wall -Wextra -I $core `
   "-Wl,--no-entry" "-Wl,--export-all" "-Wl,--strip-debug" `
-  -o $out (Join-Path $tests 'test_api.cpp')
+  -o $out (Join-Path $tests 'test_api.cpp') (Join-Path $core 'ps_core_impl.cpp')
 if ($LASTEXITCODE -ne 0) { throw "clang failed ($LASTEXITCODE)" }
 node (Join-Path $tests 'runner.mjs')
 exit $LASTEXITCODE
