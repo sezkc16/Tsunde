@@ -26,6 +26,8 @@ jobs:
             -I core -I ios -Wall -Wextra"
           clang++ $CXXFLAGS -c core/ps_core_impl.cpp -o build/ps_core_impl.o
           clang++ $CXXFLAGS -c ios/hooks.cpp -o build/hooks.o
+          clang++ $CXXFLAGS -c ios/il2cpp_bridge.cpp -o build/il2cpp_bridge.o
+          clang++ $CXXFLAGS -c ios/touch.mm -o build/touch.o
           clang++ $CXXFLAGS -c ios/license.mm -o build/license.o
           clang++ $CXXFLAGS -c ios/overlay.mm -o build/overlay.o
           clang++ $CXXFLAGS -c ios/entry.mm -o build/entry.o
@@ -33,7 +35,8 @@ jobs:
             -miphoneos-version-min=14.0 -arch arm64 \
             -dynamiclib -install_name @executable_path/Frameworks/Tsunde.dylib \
             -o build/Tsunde.dylib \
-            build/ps_core_impl.o build/hooks.o build/license.o build/overlay.o build/entry.o \
+            build/ps_core_impl.o build/hooks.o build/il2cpp_bridge.o build/touch.o \
+            build/license.o build/overlay.o build/entry.o \
             -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics
           ldid -S build/Tsunde.dylib
           ls -la build/Tsunde.dylib

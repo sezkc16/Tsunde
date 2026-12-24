@@ -8,6 +8,7 @@
 #include "../core/ps_pattern.h"
 #include "offsets.h"
 #include "ts_api.h"
+#include "il2cpp_bridge.h"
 
 extern "C" unsigned long long ts_find_image_base(const char* image_name) {
     if (!image_name || !image_name[0]) return 0;
@@ -173,17 +174,23 @@ void bridge_fill_entities(unsigned long long base, ps::Engine* eng) {
 } // namespace
 
 extern "C" void ts_assist_start(void) {
-    // First call only: resolve base and arm the bridge. Zero offsets = no-op.
-    if (!bridge_ready()) return;
-    unsigned long long base = ts_find_image_base(ts::off::kGameImage);
-    if (!base) return;
-    ps::runtime()->eng.image_base = base;
-    ps::runtime()->eng.slide = base;
+    // Arm live il2cpp reflection; falls back to static offsets when filled.
+    if (ts_il2cpp_init()) {
+        ps::runtime()->eng.image_base = ts_find_image_base(ts::off::kGameImage);
+        ts_il2cpp_report();
+    }
 }
 
 extern "C" void ts_game_update(float dt) {
     (void)dt;
     ps::Runtime* rt = ps::runtime();
+    // Live path: UnityFramework exports resolve as soon as Unity loads the game.
+    if (!ts_il2cpp_ready() && ts_il2cpp_init())
+        ts_il2cpp_report();
+    if (ts_il2cpp_ready()) {
+        ts_il2cpp_update(&rt->eng);
+        return;
+    }
     if (!bridge_ready()) { rt->eng.game_ready = false; return; }
     unsigned long long base = rt->eng.image_base;
     if (!base) base = ts_find_image_base(ts::off::kGameImage);
