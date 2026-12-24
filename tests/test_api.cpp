@@ -7,6 +7,17 @@
 #include "../core/ps_config.h"
 #include "../core/ps_license.h"
 #include "../core/ps_combo.h"
+#include "../core/ps_heroes.h"
+
+extern "C" {
+int  ts_core_hero_count(void);
+const char* ts_core_hero_name(int idx);
+int  ts_core_hero_select(int idx);
+void ts_core_auto_combo_set(int on);
+int  ts_core_auto_combo_get(void);
+int  ts_core_assist_step(long long now_ms, int* out_slot, int* out_hold,
+                         float* out_dx, float* out_dy);
+}
 
 using namespace ps;
 
@@ -258,5 +269,52 @@ extern "C" int test_combo() {
     combo_tick(&s, &c, 250, &slot, &hold);
     if (!combo_tick(&s, &c, 450, &slot, &hold) || slot != 0) return 9; // loops back
     if (s.completed != 1) return 10;
+    return 0;
+}
+
+extern "C" int test_heroes() {
+    const HeroDef* d = hero_defs();
+    for (int i = 0; i < HERO_COUNT; ++i) {
+        if (!d[i].name || !d[i].name[0]) return 1;
+        if (d[i].n <= 0 || d[i].n > COMBO_MAX_STEPS) return 2;
+        if (d[i].steps[0].delay_ms <= 0) return 3;
+    }
+    // Ling: loop sword weave, first step skill2 (sword), then basic
+    int ling = -1, kimmy = -1;
+    for (int i = 0; i < HERO_COUNT; ++i) {
+        if (str_eq(d[i].name, "Ling")) ling = i;
+        if (str_eq(d[i].name, "Kimmy")) kimmy = i;
+    }
+    if (ling < 0 || kimmy < 0) return 4;
+    if (d[ling].mode != HM_AUTO_SWORD || !d[ling].loop) return 5;
+    if (d[ling].steps[0].slot != SLOT_S2) return 6;
+    if (d[kimmy].mode != HM_AUTO_FIRE || !d[kimmy].loop) return 7;
+    if (d[kimmy].steps[0].slot != SLOT_BASIC) return 8;
+    // combo copy + scheduler fires Ling steps in order and loops
+    Combo c;
+    hero_make_combo(&d[ling], &c);
+    if (c.n != d[ling].n || !c.loop) return 9;
+    ComboState s;
+    combo_reset(&s);
+    if (!combo_start(&s, &c, 0)) return 10;
+    int slot = -1, hold = 0;
+    if (!combo_tick(&s, &c, 0, &slot, &hold) || slot != d[ling].steps[0].slot) return 11;
+    i64 t = c.steps[0].delay_ms;
+    if (!combo_tick(&s, &c, t, &slot, &hold) || slot != d[ling].steps[1].slot) return 12;
+    // C API round trip: select Ling, arm auto combo, first tick fires skill2
+    if (ts_core_hero_count() != HERO_COUNT) return 13;
+    if (!str_eq(ts_core_hero_name(ling), "Ling")) return 14;
+    if (!ts_core_hero_select(ling)) return 15;
+    if (ts_core_auto_combo_get() != 0) return 16;
+    ts_core_auto_combo_set(1);
+    if (ts_core_auto_combo_get() != 1) return 17;
+    float dx = 0.0f, dy = 0.0f;
+    int flags = ts_core_assist_step(5000, &slot, &hold, &dx, &dy);
+    if (!(flags & 2) || slot != d[ling].steps[0].slot || hold <= 0) return 18;
+    // next tick before delay: nothing due
+    flags = ts_core_assist_step(5000 + d[ling].steps[0].delay_ms - 1, &slot, &hold, &dx, &dy);
+    if (flags & 2) return 19;
+    ts_core_auto_combo_set(0);
+    if (ts_core_auto_combo_get() != 0) return 20;
     return 0;
 }

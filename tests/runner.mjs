@@ -20,6 +20,7 @@ const tests = [
   ['config', 'test_config'],
   ['license', 'test_license'],
   ['combo', 'test_combo'],
+  ['heroes', 'test_heroes'],
 ];
 
 let pass = 0, fail = 0;
