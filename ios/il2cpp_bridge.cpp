@@ -1634,9 +1634,22 @@ static bool sweep_field_cb(Il2CppClass* owner, const Il2CppField* f, const char*
     if (!s || !s->c || s->scanned >= 512) return false;
     if (!off || !f || s->c->n >= s->c->cap) return false;
     if (field_kind(f) != 5) return false;  // object references only
+    // Name gate: only fields that look like entity containers. Trying every
+    // reference field walks garbage containers (crashes on this build).
+    if (!name || !name[0]) return false;
+    if (!has_ci(name, "dic") && !has_ci(name, "list") && !has_ci(name, "show") &&
+        !has_ci(name, "entit") && !has_ci(name, "player") && !has_ci(name, "fighter") &&
+        !has_ci(name, "hero") && !has_ci(name, "monster") && !has_ci(name, "arr"))
+        return false;
     s->scanned++;
     Il2CppObject* cont = NULL;
     if (!obj_read(s->mgr, off, &cont) || !cont) return false;
+    {
+        Il2CppClass* ck = class_of_obj(cont);
+        const char* ckn = ck ? cname(ck) : "";
+        if (!has_ci(ckn, "Dictionary") && !has_ci(ckn, "List") && !class_is_array(ck))
+            return false;
+    }
     Il2CppObject* items[128];
     int n = container_collect(cont, items, 128);
     if (n <= 0) return false;
