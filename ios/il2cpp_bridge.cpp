@@ -1616,6 +1616,49 @@ static void container_into_collected(Il2CppObject* container, int is_monster, in
     }
 }
 
+// Manager field sweep: try every reference field as a container. This is
+// the fallback when dictionary field names were renamed on this build.
+struct SweepCtx {
+    Collected* c;
+    Il2CppObject* mgr;
+    Il2CppObject* seen[256];
+    int seen_n;
+    int scanned;
+    int containers;
+};
+
+static bool sweep_field_cb(Il2CppClass* owner, const Il2CppField* f, const char* name,
+                           size_t off, void* vctx) {
+    (void)owner;
+    SweepCtx* s = (SweepCtx*)vctx;
+    if (!s || !s->c || s->scanned >= 512) return false;
+    if (!off || !f || s->c->n >= s->c->cap) return false;
+    if (field_kind(f) != 5) return false;  // object references only
+    s->scanned++;
+    Il2CppObject* cont = NULL;
+    if (!obj_read(s->mgr, off, &cont) || !cont) return false;
+    Il2CppObject* items[128];
+    int n = container_collect(cont, items, 128);
+    if (n <= 0) return false;
+    s->containers++;
+    int looks = 0;
+    for (int i = 0; i < n; ++i) {
+        Il2CppObject* o = items[i];
+        if (!o || !obj_looks_like_entity(o)) continue;
+        bool dup = false;
+        for (int j = 0; j < s->seen_n; ++j) if (s->seen[j] == o) { dup = true; break; }
+        if (dup) continue;
+        if (s->seen_n < 256) s->seen[s->seen_n++] = o;
+        looks++;
+        add_entity_obj(o, 0, 3, s->c);
+        if (s->c->n >= s->c->cap) break;
+    }
+    if (looks > 0) {
+        blog("sweep field %s off=%zu items=%d looks=%d\n", name ? name : "?", off, n, looks);
+    }
+    return false;
+}
+
 static int collect_from_manager(Il2CppObject* mgr, Collected* c) {
     if (!mgr || !c) return 0;
     Il2CppClass* mk = class_of_obj(mgr);
@@ -1673,13 +1716,17 @@ static int collect_from_manager(Il2CppObject* mgr, Collected* c) {
         container_into_collected(cont, kDicts[i].monster, 1, c);
         if (c->n > n0) c->from_manager += c->n - n0;
     }
-    // Fuzzy sweep: any other manager reference field whose name/type looks
-    // like an entity container (renamed dictionaries on newer builds).
-    if (c->n - before < room) {
-        struct Sweep { Collected* c; Il2CppObject* mgr; int monster; int added; };
-        (void)0;
-        static const char* const kFuzzyNone[] = {NULL};
-        (void)kFuzzyNone;
+    // Field sweep fallback: named dictionaries yielded nothing (renamed on
+    // this build, or dictionary walk differs). Try every object-reference
+    // field of the manager class as a container, deduped by object pointer.
+    if (c->n == before) {
+        SweepCtx s;
+        memset(&s, 0, sizeof(s));
+        s.c = c;
+        s.mgr = mgr;
+        for_each_field(mk, sweep_field_cb, &s);
+        blog("manager sweep: scanned=%d containers=%d ents=%d\n", s.scanned, s.containers, c->n - before);
+        if (c->n > before) c->from_manager += c->n - before;
     }
 
     // Remaining scalar/local fields.
