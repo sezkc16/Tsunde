@@ -160,6 +160,14 @@ int ts_core_assist_step(ps::i64 now_ms, int* out_slot, int* out_hold,
     rt->now_ms = now_ms;
     int flags = 0;
 
+    // Safe Mode: read-only — no aim drag, no combo taps (touch injection off).
+    if (rt->cfg.feat[ps::F_SAFE_MODE]) {
+        rt->aim_target = -1;
+        rt->aim_dx = 0.0f;
+        rt->aim_dy = 0.0f;
+        return 0;
+    }
+
     if (rt->cfg.feat[ps::F_AIM_ENABLE] && rt->eng.ent_count > 0 &&
         rt->eng.screen_w > 1.0f && rt->eng.screen_h > 1.0f) {
         ps::AimPoint pts[ps::MAX_ENTITIES];

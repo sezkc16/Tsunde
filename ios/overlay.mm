@@ -12,6 +12,7 @@
 
 #include "ps_runtime.h"
 #include "ps_esp.h"
+#include "ps_radar.h"
 #include "ts_api.h"
 #include "il2cpp_bridge.h"
 
@@ -80,7 +81,9 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
     float sh = (float)rect.size.height;
     if (sw <= 1.0f || sh <= 1.0f) return;
 
-    if (rt->menu_open) {
+    // Streamer Mode: no debug readout, no names/distances on screen (capture-safe).
+    bool streamer = rt->cfg.feat[F_STREAMER_MODE];
+    if (rt->menu_open && !streamer) {
         char sbuf[160];
         sbuf[0] = 0;
         ts_il2cpp_status(sbuf, (int)sizeof(sbuf));
@@ -177,7 +180,7 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                 CGContextFillRect(ctx, CGRectMake(b.health.x, b.health.y + (b.health.h - fh),
                                                   b.health.w, fh));
             }
-            if (c.feat[F_ESP_DISTANCE]) {
+            if (c.feat[F_ESP_DISTANCE] && !streamer) {
                 NSString* dt = [NSString stringWithFormat:@"%.0fm", dist];
                 NSDictionary* attrs = @{
                     NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
@@ -188,7 +191,7 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                                             b.box.y - sz.height - 2.0f)
                  withAttributes:attrs];
             }
-            if ((c.feat[F_ESP_NAME] || e.name[0] != 0) && e.name[0] != 0) {
+            if (!streamer && (c.feat[F_ESP_NAME] || e.name[0] != 0) && e.name[0] != 0) {
                 NSString* nm = [NSString stringWithUTF8String:e.name];
                 if (nm.length > 0 && c.feat[F_ESP_NAME]) {
                     NSDictionary* attrs = @{
@@ -219,7 +222,72 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
         }
     }
 
-    if (c.feat[F_AIM_ENABLE]) {
+    // ---- Map Radar (local-centered box, top-left) ----
+    if (c.feat[F_MAP_RADAR]) {
+        const float RB = 148.0f;
+        const float rx = 12.0f, ry = 12.0f;
+        float range = (float)c.esp_max_dist;
+        CGContextSetRGBFillColor(ctx, 0.02, 0.04, 0.09, 0.62);
+        CGContextFillRect(ctx, CGRectMake(rx, ry, RB, RB));
+        CGContextSetRGBStrokeColor(ctx, 0.44, 0.63, 0.90, 0.65);
+        CGContextSetLineWidth(ctx, 1.2);
+        CGContextStrokeRect(ctx, CGRectMake(rx, ry, RB, RB));
+        CGContextSetRGBStrokeColor(ctx, 0.44, 0.63, 0.90, 0.30);
+        CGContextMoveToPoint(ctx, rx, ry + RB * 0.5f);
+        CGContextAddLineToPoint(ctx, rx + RB, ry + RB * 0.5f);
+        CGContextMoveToPoint(ctx, rx + RB * 0.5f, ry);
+        CGContextAddLineToPoint(ctx, rx + RB * 0.5f, ry + RB);
+        CGContextStrokePath(ctx);
+        // local player center dot
+        CGContextSetRGBFillColor(ctx, 0.35, 0.90, 0.54, 1.0);
+        CGContextFillEllipseInRect(ctx, CGRectMake(rx + RB * 0.5f - 3.0f, ry + RB * 0.5f - 3.0f, 6.0f, 6.0f));
+        for (int i = 0; i < rt->eng.ent_count && i < MAX_ENTITIES; ++i) {
+            const Entity& e = rt->eng.ents[i];
+            if (!e.valid || e.hp <= 0) continue;
+            float px = 0.0f, py = 0.0f;
+            if (!radar_point(e.feet[0], e.feet[2], rt->eng.local[0], rt->eng.local[2],
+                             range, rx, ry, RB, RB, &px, &py)) continue;
+            bool en = (e.team != 0);
+            if (en) CGContextSetRGBFillColor(ctx, 1.0, 0.28, 0.33, 1.0);
+            else    CGContextSetRGBFillColor(ctx, 0.35, 0.90, 0.54, 1.0);
+            float dot = en ? 7.0f : 5.0f;
+            CGContextFillEllipseInRect(ctx, CGRectMake(px - dot * 0.5f, py - dot * 0.5f, dot, dot));
+        }
+        if (!streamer) {
+            NSString* rl = @"RADAR";
+            NSDictionary* attrs = @{
+                NSFontAttributeName: [UIFont boldSystemFontOfSize:9.0],
+                NSForegroundColorAttributeName: [UIColor colorWithRed:0.62 green:0.88 blue:1.0 alpha:1.0]
+            };
+            [rl drawAtPoint:CGPointMake(rx + 4.0f, ry + 3.0f) withAttributes:attrs];
+        }
+    }
+
+    // ---- Alert ESP: nearest enemy inside alert range -> top-center banner ----
+    if (c.feat[F_ESP_ALERT]) {
+        const float kAlertRange = 18.0f;
+        float best = 1e9f;
+        for (int i = 0; i < rt->eng.ent_count && i < MAX_ENTITIES; ++i) {
+            const Entity& e = rt->eng.ents[i];
+            if (!e.valid || e.hp <= 0) continue;
+            float d = v3_dist(v3(e.feet[0], e.feet[1], e.feet[2]),
+                              v3(rt->eng.local[0], rt->eng.local[1], rt->eng.local[2]));
+            if (radar_alert(d, e.team != 0, e.visible, ignore_vis, kAlertRange) && d < best) best = d;
+        }
+        if (best < 1e8f) {
+            NSString* at = [NSString stringWithFormat:@"! ENEMY %.0fm", best];
+            NSDictionary* attrs = @{
+                NSFontAttributeName: [UIFont boldSystemFontOfSize:15.0],
+                NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.30 blue:0.35 alpha:1.0]
+            };
+            CGSize sz = [at sizeWithAttributes:attrs];
+            CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 0.55);
+            CGContextFillRect(ctx, CGRectMake(sw * 0.5f - sz.width * 0.5f - 8.0f, 10.0f, sz.width + 16.0f, sz.height + 8.0f));
+            [at drawAtPoint:CGPointMake(sw * 0.5f - sz.width * 0.5f, 14.0f) withAttributes:attrs];
+        }
+    }
+
+    if (c.feat[F_AIM_ENABLE] && !c.feat[F_SAFE_MODE]) {
         float fov = (float)c.aim_fov;
         CGContextSetRGBStrokeColor(ctx, 0.36, 0.62, 1.0, 0.55);
         CGContextSetLineWidth(ctx, 1.2);

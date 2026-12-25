@@ -8,6 +8,7 @@
 #include "../core/ps_license.h"
 #include "../core/ps_combo.h"
 #include "../core/ps_heroes.h"
+#include "../core/ps_radar.h"
 
 extern "C" {
 int  ts_core_hero_count(void);
@@ -17,6 +18,8 @@ void ts_core_auto_combo_set(int on);
 int  ts_core_auto_combo_get(void);
 int  ts_core_assist_step(long long now_ms, int* out_slot, int* out_hold,
                          float* out_dx, float* out_dy);
+int  ts_core_feature_get(int id);
+void ts_core_feature_set(int id, int v);
 }
 
 using namespace ps;
@@ -316,5 +319,38 @@ extern "C" int test_heroes() {
     if (flags & 2) return 19;
     ts_core_auto_combo_set(0);
     if (ts_core_auto_combo_get() != 0) return 20;
+    return 0;
+}
+
+extern "C" int test_radar() {
+    float px = 0.0f, py = 0.0f;
+    // local player at center
+    if (!radar_point(10.0f, 20.0f, 10.0f, 20.0f, 100.0f, 0.0f, 0.0f, 148.0f, 148.0f, &px, &py)) return 1;
+    if (!nearf(px, 74.0f, 0.01f) || !nearf(py, 74.0f, 0.01f)) return 2;
+    // +range east -> right edge, -range north -> top edge
+    if (!radar_point(110.0f, 20.0f, 10.0f, 20.0f, 100.0f, 0.0f, 0.0f, 148.0f, 148.0f, &px, &py)) return 3;
+    if (!nearf(px, 148.0f, 0.01f)) return 4;
+    if (!radar_point(10.0f, -80.0f, 10.0f, 20.0f, 100.0f, 0.0f, 0.0f, 148.0f, 148.0f, &px, &py)) return 5;
+    if (!nearf(py, 0.0f, 0.01f)) return 6;
+    // beyond range clamps to edge, never outside box
+    if (!radar_point(1000.0f, 1000.0f, 10.0f, 20.0f, 100.0f, 12.0f, 12.0f, 148.0f, 148.0f, &px, &py)) return 7;
+    if (px > 160.0f || py > 160.0f) return 8;
+    if (radar_point(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 148.0f, 148.0f, &px, &py)) return 9;
+    // alert rules
+    if (!radar_alert(10.0f, true, true, false, 18.0f)) return 10;
+    if (radar_alert(10.0f, true, false, false, 18.0f)) return 11;
+    if (!radar_alert(10.0f, true, false, true, 18.0f)) return 12;
+    if (radar_alert(10.0f, false, true, true, 18.0f)) return 13;
+    if (radar_alert(30.0f, true, true, true, 18.0f)) return 14;
+    // Safe Mode gates assist: combo armed but assist_step must stay silent
+    ts_core_hero_select(0);
+    ts_core_auto_combo_set(1);
+    ts_core_feature_set(F_SAFE_MODE, 1);
+    int slot = -1, hold = 0;
+    float dx = 0.0f, dy = 0.0f;
+    int flags = ts_core_assist_step(99999, &slot, &hold, &dx, &dy);
+    if (flags != 0) return 15;
+    ts_core_feature_set(F_SAFE_MODE, 0);
+    ts_core_auto_combo_set(0);
     return 0;
 }

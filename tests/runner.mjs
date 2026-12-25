@@ -21,6 +21,7 @@ const tests = [
   ['license', 'test_license'],
   ['combo', 'test_combo'],
   ['heroes', 'test_heroes'],
+  ['radar', 'test_radar'],
 ];
 
 let pass = 0, fail = 0;
