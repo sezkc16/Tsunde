@@ -90,8 +90,9 @@ static void harvest_once(void) {
         mach_msg_type_number_t icount = VM_REGION_BASIC_INFO_COUNT_64;
         vm_region_basic_info_data_64_t info;
         vm_size_t size = 0;
+        mach_port_t obj_name = MACH_PORT_NULL;
         kern_return_t kr = vm_region_64(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
-                                        (vm_region_info_t)&info, &icount);
+                                        (vm_region_info_t)&info, &icount, &obj_name);
         if (kr != KERN_SUCCESS || size == 0) break;
         bool readable = (info.protection & VM_PROT_READ) != 0;
         if (readable) {
