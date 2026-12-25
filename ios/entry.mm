@@ -40,8 +40,8 @@ static void tsunde_ctor(void) {
                 ts_overlay_start();
                 ts_log("[tsunde] overlay started ready=%d", rt->overlay_ready);
             }
-            ts_control_start();
-            ts_log("[tsunde] pc panel http://<phone-ip>:18765/");
+            // BISECT: PC panel disabled (ts_control_start) until launch crash isolated.
+            ts_log("[tsunde] pc panel disabled (bisect)");
         }
     });
 }

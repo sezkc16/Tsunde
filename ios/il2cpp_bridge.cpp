@@ -1732,7 +1732,7 @@ static int collect_from_manager(Il2CppObject* mgr, Collected* c) {
     // Field sweep fallback: named dictionaries yielded nothing (renamed on
     // this build, or dictionary walk differs). Try every object-reference
     // field of the manager class as a container, deduped by object pointer.
-    if (c->n == before && c->have_local) {
+    if (false && c->n == before && c->have_local) {  // BISECT: sweep disabled
         // have_local gate: in lobby/no-match the manager containers are not
         // populated yet and sweeping them walks stale/garbage references.
         SweepCtx s;
