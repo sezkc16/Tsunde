@@ -1987,10 +1987,12 @@ extern "C" void ts_il2cpp_status(char* out, int cap) {
 }
 
 extern "C" void ts_il2cpp_report(void) {
+    // iOS apps usually have no HOME env var; fall back to /tmp (app-writable).
     const char* home = getenv("HOME");
-    if (!home || !home[0]) return;
+    if (!home || !home[0]) home = "/tmp";
     char path[1024];
     snprintf(path, sizeof(path), "%s/Documents/tsunde_il2cpp.log", home);
+    if (strstr(home, "/tmp")) snprintf(path, sizeof(path), "%s/tsunde_il2cpp.log", home);
     FILE* fp = fopen(path, "wb");
     if (!fp) return;
     if (g_log_len > 0) fwrite(g_log, 1, (size_t)g_log_len, fp);

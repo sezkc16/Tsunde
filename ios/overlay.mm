@@ -82,18 +82,25 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
     if (sw <= 1.0f || sh <= 1.0f) return;
 
     // Streamer Mode: no debug readout, no names/distances on screen (capture-safe).
+    // Bridge status shows whenever the menu is open OR the engine is not ready,
+    // top-center on a dark pill so it is never hidden under game UI.
     bool streamer = rt->cfg.feat[F_STREAMER_MODE];
-    if (rt->menu_open && !streamer) {
+    if ((rt->menu_open || !rt->eng.game_ready) && !streamer) {
         char sbuf[160];
         sbuf[0] = 0;
         ts_il2cpp_status(sbuf, (int)sizeof(sbuf));
         if (sbuf[0]) {
             NSDictionary* dattrs = @{
-                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:10.0 weight:UIFontWeightSemibold],
-                NSForegroundColorAttributeName: [UIColor colorWithRed:0.62 green:0.88 blue:1.0 alpha:0.95]
+                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:11.0 weight:UIFontWeightSemibold],
+                NSForegroundColorAttributeName: [UIColor colorWithRed:0.62 green:0.88 blue:1.0 alpha:1.0]
             };
             NSString* dstr = [NSString stringWithUTF8String:sbuf];
-            [dstr drawAtPoint:CGPointMake(10.0f, sh - 26.0f) withAttributes:dattrs];
+            CGSize dsz = [dstr sizeWithAttributes:dattrs];
+            float dx0 = sw * 0.5f - dsz.width * 0.5f - 8.0f;
+            float dy0 = 54.0f;
+            CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 0.62);
+            CGContextFillRect(ctx, CGRectMake(dx0, dy0, dsz.width + 16.0f, dsz.height + 8.0f));
+            [dstr drawAtPoint:CGPointMake(dx0 + 8.0f, dy0 + 4.0f) withAttributes:dattrs];
         }
     }
     if (!rt->eng.game_ready) return;
@@ -1130,6 +1137,19 @@ static void ts_ov_log(const char* fmt, ...) {
         ts_core_set_screen((float)sb.size.width, (float)sb.size.height);
     }
     ts_game_update(dt);
+    {
+        // Bridge diagnostics to Documents/tsunde_overlay.log every ~5s so a
+        // dead ESP can be diagnosed from the file, not just the screen.
+        static double lastStatusLogMs = 0.0;
+        if (now - lastStatusLogMs >= 5000.0) {
+            lastStatusLogMs = now;
+            char sb[192];
+            sb[0] = 0;
+            ts_il2cpp_status(sb, (int)sizeof(sb));
+            ts_ov_log("bridge ready=%d %s", rt->eng.game_ready ? 1 : 0, sb);
+            ts_il2cpp_report();
+        }
+    }
     if (rt->lic_state == LIC_OK) {
         int slot = -1, hold = 30;
         float dx = 0.0f, dy = 0.0f;
