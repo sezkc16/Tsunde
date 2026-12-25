@@ -13,6 +13,9 @@ void ts_overlay_start(void);
 void ts_license_boot(void);
 void ts_license_activate(const char* key);
 
+// control.mm — PC live panel HTTP server (LAN, port 18765)
+void ts_control_start(void);
+
 // hooks.cpp
 unsigned long long ts_find_image_base(const char* image_name);
 long ts_read_mem(unsigned long long addr, void* out, unsigned long size);

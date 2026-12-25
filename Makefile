@@ -9,6 +9,7 @@ Tsunde_FILES = core/ps_core_impl.cpp \
                ios/il2cpp_bridge.cpp \
                ios/touch.mm \
                ios/license.mm \
+               ios/control.mm \
                ios/overlay.mm \
                ios/entry.mm
 
