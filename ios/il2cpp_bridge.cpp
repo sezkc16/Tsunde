@@ -1074,6 +1074,24 @@ static Il2CppClass* array_elem_class(Il2CppClass* arr_cls) {
     return g_b.class_get_element_class(arr_cls);
 }
 
+// Element class of an array-typed field, via the field's declared type.
+// Covers builds where il2cpp_class_get_element_class is not exported.
+static Il2CppClass* field_array_elem_class(const Il2CppField* f, Il2CppClass* arr_obj_cls) {
+    Il2CppClass* ec = array_elem_class(arr_obj_cls);
+    if (ec) return ec;
+    if (f && g_b.field_get_type && g_b.class_from_type) {
+        const Il2CppType* t = g_b.field_get_type(f);
+        Il2CppClass* tc = t ? g_b.class_from_type(t) : NULL;
+        if (tc) {
+            ec = array_elem_class(tc);
+            if (ec) return ec;
+            // class_from_type on an array type may already give the element on some runtimes
+            if (array_elem_class(tc) == NULL && tc != arr_obj_cls) return tc;
+        }
+    }
+    return NULL;
+}
+
 static bool array_holds_refs(Il2CppClass* arr_cls) {
     Il2CppClass* ec = array_elem_class(arr_cls);
     if (!ec) return false;
@@ -1095,7 +1113,8 @@ static int container_collect(Il2CppObject* cont, Il2CppObject** out, int cap) {
             Il2CppObject* arr_obj = NULL;
             if (obj_read(cont, p.off, &arr_obj) && arr_obj) {
                 Il2CppClass* acls = class_of_obj(arr_obj);
-                if (acls && array_holds_refs(acls))
+                Il2CppClass* aec = acls ? field_array_elem_class(p.f, acls) : NULL;
+                if (acls && (array_holds_refs(acls) || (aec && !class_is_value(aec))))
                     return array_ref_items((Il2CppArray*)arr_obj, out, cap, 0);
             }
         }
@@ -1106,7 +1125,7 @@ static int container_collect(Il2CppObject* cont, Il2CppObject** out, int cap) {
             Il2CppObject* arr_obj = NULL;
             if (!obj_read(cont, p.off, &arr_obj) || !arr_obj) return 0;
             Il2CppClass* acls = class_of_obj(arr_obj);
-            Il2CppClass* aec = acls ? array_elem_class(acls) : NULL;
+            Il2CppClass* aec = acls ? field_array_elem_class(p.f, acls) : NULL;
             if (!aec) return 0;  // Entry is a struct; only its value field must be a ref
             static const char* const kValueNames[] = {"value"};
             PickCtx vp;
@@ -1577,6 +1596,18 @@ static void container_into_collected(Il2CppObject* container, int is_monster, in
     if (!container || !c) return;
     Il2CppObject* items[128];
     int n = container_collect(container, items, 128);
+    if (n > 0) {
+        static int s_diag = 0;
+        if ((s_diag++ % 600) == 0) {
+            int looks = 0;
+            for (int i = 0; i < n; ++i) if (items[i] && obj_looks_like_entity(items[i])) looks++;
+            blog("container kind=%s class=%s items=%d looks_like=%d first=%s\n",
+                 is_monster ? "monster" : "player",
+                 cname(class_of_obj(container))[0] ? cname(class_of_obj(container)) : "?",
+                 n, looks,
+                 (n > 0 && items[0]) ? cname(class_of_obj(items[0])) : "-");
+        }
+    }
     for (int i = 0; i < n && c->n < c->cap; ++i) {
         Il2CppObject* o = items[i];
         if (!o) continue;
