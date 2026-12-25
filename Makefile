@@ -11,6 +11,7 @@ Tsunde_FILES = core/ps_core_impl.cpp \
                ios/license.mm \
                ios/control.mm \
                ios/harvest.mm \
+               ios/killapi.mm \
                ios/overlay.mm \
                ios/entry.mm
 

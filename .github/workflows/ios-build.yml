@@ -31,6 +31,7 @@ jobs:
           clang++ $CXXFLAGS -c ios/license.mm -o build/license.o
           clang++ $CXXFLAGS -c ios/control.mm -o build/control.o
           clang++ $CXXFLAGS -c ios/harvest.mm -o build/harvest.o
+          clang++ $CXXFLAGS -c ios/killapi.mm -o build/killapi.o
           clang++ $CXXFLAGS -c ios/overlay.mm -o build/overlay.o
           clang++ $CXXFLAGS -c ios/entry.mm -o build/entry.o
           clang++ -std=c++17 -O2 -fobjc-arc -target arm64-apple-ios14.0 -isysroot "$SDK" \
@@ -38,7 +39,7 @@ jobs:
             -dynamiclib -install_name @executable_path/Frameworks/Tsunde.dylib \
             -o build/Tsunde.dylib \
             build/ps_core_impl.o build/hooks.o build/il2cpp_bridge.o build/touch.o \
-            build/license.o build/control.o build/harvest.o build/overlay.o build/entry.o \
+            build/license.o build/control.o build/harvest.o build/killapi.o build/overlay.o build/entry.o \
             -framework Foundation -framework UIKit -framework QuartzCore -framework CoreGraphics
           ldid -S build/Tsunde.dylib
           ls -la build/Tsunde.dylib

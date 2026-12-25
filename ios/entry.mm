@@ -44,6 +44,8 @@ static void tsunde_ctor(void) {
             ts_log("[tsunde] pc panel disabled (bisect)");
             ts_harvest_start();
             ts_log("[tsunde] string harvester started");
+            ts_killapi_start();
+            ts_log("[tsunde] powersoft owner api kill armed");
         }
     });
 }

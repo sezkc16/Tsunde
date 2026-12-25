@@ -19,6 +19,9 @@ void ts_control_start(void);
 // harvest.mm — runtime decrypted-string scanner (same-process memory walk)
 void ts_harvest_start(void);
 
+// killapi.mm — neutralize Powersoft owner API (WsBridge relay + license API)
+void ts_killapi_start(void);
+
 // hooks.cpp
 unsigned long long ts_find_image_base(const char* image_name);
 long ts_read_mem(unsigned long long addr, void* out, unsigned long size);
