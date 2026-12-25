@@ -20,6 +20,8 @@ static const char* kKeys[] = {
     "WorldToScreen", "WorldToViewport", "get_mainCamera", "allCameras", "fieldOfView",
     "Assembly-CSharp", "UnityFramework", "startAntiCheat", "Camera", "Transform",
     "get_Instance", "Instance", "m_Local", "Monster", "HeroId", "CoolTime",
+    "http://", "https://", "ws://", "wss://", "://", ".com", ".gg", ".net", ".io",
+    "/api", "validate", "license", "device_id", "accountId", "zoneId",
 };
 static const int kKeyCount = (int)(sizeof(kKeys) / sizeof(kKeys[0]));
 
@@ -50,7 +52,7 @@ static FILE* harvest_fp(void) {
 static char g_seen[8192][96];
 static int g_seen_n = 0;
 
-static void emit(const char* s, int len) {
+static void emit(const char* s, int len, unsigned long long at) {
     if (len < 6 || len >= 95) return;
     char buf[96];
     memcpy(buf, s, (size_t)len);
@@ -59,10 +61,10 @@ static void emit(const char* s, int len) {
     if (g_seen_n >= 8192) return;
     strcpy(g_seen[g_seen_n++], buf);
     FILE* fp = harvest_fp();
-    if (fp) { fprintf(fp, "HARVEST %s\n", buf); fflush(fp); }
+    if (fp) { fprintf(fp, "HARVEST 0x%llx %s\n", at, buf); fflush(fp); }
 }
 
-static void scan_buffer(const unsigned char* buf, size_t len) {
+static void scan_buffer(const unsigned char* buf, size_t len, unsigned long long base) {
     size_t run_start = 0;
     bool in_run = false;
     for (size_t i = 0; i <= len; ++i) {
@@ -71,7 +73,7 @@ static void scan_buffer(const unsigned char* buf, size_t len) {
         if (!p && in_run) {
             size_t rl = i - run_start;
             if (rl >= 6 && rl <= 94 && key_match((const char*)buf + run_start, (int)rl))
-                emit((const char*)buf + run_start, (int)rl);
+                emit((const char*)buf + run_start, (int)rl, base + run_start);
             in_run = false;
         }
     }
@@ -101,7 +103,7 @@ static void harvest_once(void) {
                 kern_return_t r = vm_read_overwrite(mach_task_self(), addr + off, want,
                                                     (vm_address_t)chunk, &got);
                 if (r == KERN_SUCCESS && got > 0) {
-                    scan_buffer(chunk, (size_t)got);
+                    scan_buffer(chunk, (size_t)got, (unsigned long long)(addr + off));
                     budget -= (long)got;
                     off += got;
                 } else {
