@@ -1125,14 +1125,21 @@ static int container_collect(Il2CppObject* cont, Il2CppObject** out, int cap) {
             if (!obj_read(cont, p.off, &arr_obj) || !arr_obj) return 0;
             Il2CppClass* acls = class_of_obj(arr_obj);
             Il2CppClass* aec = acls ? field_array_elem_class(p.f, acls) : NULL;
-            if (!aec) return 0;  // Entry is a struct; only its value field must be a ref
-            static const char* const kValueNames[] = {"value"};
-            PickCtx vp;
-            if (!pick_field(aec, kValueNames, 1, FM_NONE, false, &vp) || !vp.off || !vp.is_ref)
-                return 0;
-            size_t voff = vp.off;
-            size_t stride = (voff + sizeof(void*) + 7) & ~(size_t)7;
-            if (stride < 16 || stride > 128) return 0;
+            // Standard Mono Dictionary Entry layout when the element class
+            // export is absent (this build): hashCode@0, next@4, key@8,
+            // value@16, stride 24 for ref/int64 keys. Downstream
+            // obj_looks_like_entity() validates every item before use.
+            size_t voff = 16;
+            size_t stride = 24;
+            if (aec) {
+                static const char* const kValueNames[] = {"value"};
+                PickCtx vp;
+                if (pick_field(aec, kValueNames, 1, FM_NONE, false, &vp) && vp.off && vp.is_ref) {
+                    voff = vp.off;
+                    stride = (voff + sizeof(void*) + 7) & ~(size_t)7;
+                    if (stride < 16 || stride > 128) { voff = 16; stride = 24; }
+                }
+            }
             int count = 0;
             static const char* const kCountNames[] = {"count", "_count"};
             PickCtx cp;
