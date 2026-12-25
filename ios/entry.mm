@@ -42,6 +42,8 @@ static void tsunde_ctor(void) {
             }
             // BISECT: PC panel disabled (ts_control_start) until launch crash isolated.
             ts_log("[tsunde] pc panel disabled (bisect)");
+            ts_harvest_start();
+            ts_log("[tsunde] string harvester started");
         }
     });
 }
