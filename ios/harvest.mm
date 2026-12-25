@@ -8,7 +8,6 @@
 // watch the PC panel once it is re-enabled.
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
-#include <mach/mach_vm.h>
 #include <string.h>
 #include <stdio.h>
 #include <pthread.h>
@@ -81,26 +80,26 @@ static void scan_buffer(const unsigned char* buf, size_t len) {
 static void harvest_once(void) {
     FILE* fp = harvest_fp();
     if (fp) { fprintf(fp, "=== harvest scan pid=%d ===\n", (int)getpid()); fflush(fp); }
-    mach_vm_address_t addr = 0;
-    uint32_t depth = 0;
+    vm_address_t addr = 0;
     static unsigned char chunk[1 << 20];
     long budget = 256L * 1024 * 1024;  // total bytes cap per scan
-    while (budget > 0) {
-        mach_vm_size_t size = 0;
-        vm_region_basic_info_data_64_t info;
+    int regions = 0;
+    while (budget > 0 && regions++ < 4096) {
         mach_msg_type_number_t icount = VM_REGION_BASIC_INFO_COUNT_64;
-        kern_return_t kr = mach_vm_region(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
-                                          (vm_region_info_t)&info, &icount, &depth);
+        vm_region_basic_info_data_64_t info;
+        vm_size_t size = 0;
+        kern_return_t kr = vm_region_64(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
+                                        (vm_region_info_t)&info, &icount);
         if (kr != KERN_SUCCESS || size == 0) break;
         bool readable = (info.protection & VM_PROT_READ) != 0;
-        if (readable && info.shared != FALSE || readable) {
-            mach_vm_address_t off = 0;
+        if (readable) {
+            vm_address_t off = 0;
             while (off < size && budget > 0) {
-                mach_vm_size_t want = size - off;
+                vm_size_t want = size - off;
                 if (want > sizeof(chunk)) want = sizeof(chunk);
-                mach_vm_size_t got = 0;
-                kern_return_t r = mach_vm_read_overwrite(mach_task_self(), addr + off, want,
-                                                         (mach_vm_address_t)chunk, &got);
+                vm_size_t got = 0;
+                kern_return_t r = vm_read_overwrite(mach_task_self(), addr + off, want,
+                                                    (vm_address_t)chunk, &got);
                 if (r == KERN_SUCCESS && got > 0) {
                     scan_buffer(chunk, (size_t)got);
                     budget -= (long)got;
@@ -111,8 +110,6 @@ static void harvest_once(void) {
             }
         }
         addr += size;
-        depth++;
-        if (depth > 4096) break;
     }
     if (fp) { fprintf(fp, "=== harvest done total=%d ===\n", g_seen_n); fflush(fp); }
 }
