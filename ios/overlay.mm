@@ -107,7 +107,8 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
 
     const Config& c = rt->cfg;
     bool want_esp = c.feat[F_ESP_BOX] || c.feat[F_ESP_SKELETON] || c.feat[F_ESP_HEALTH] ||
-                    c.feat[F_ESP_DISTANCE] || c.feat[F_ESP_LINE] || c.feat[F_ESP_NAME];
+                    c.feat[F_ESP_DISTANCE] || c.feat[F_ESP_LINE] || c.feat[F_ESP_NAME] ||
+                    c.feat[F_ESP_HEROID] || c.feat[F_ESP_SKILLCD];
     float maxd = (float)c.esp_max_dist;
     float wfrac = (float)c.esp_width_pct / 100.0f;
     bool enemy_only = c.feat[F_ESP_ENEMY_ONLY];
@@ -187,6 +188,7 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                 CGContextFillRect(ctx, CGRectMake(b.health.x, b.health.y + (b.health.h - fh),
                                                   b.health.w, fh));
             }
+            float label_y = b.box.y - 2.0f;
             if (c.feat[F_ESP_DISTANCE] && !streamer) {
                 NSString* dt = [NSString stringWithFormat:@"%.0fm", dist];
                 NSDictionary* attrs = @{
@@ -195,21 +197,35 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                 };
                 CGSize sz = [dt sizeWithAttributes:attrs];
                 [dt drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f,
-                                            b.box.y - sz.height - 2.0f)
+                                            label_y - sz.height)
                  withAttributes:attrs];
+                label_y -= sz.height + 1.0f;
             }
-            if (!streamer && (c.feat[F_ESP_NAME] || e.name[0] != 0) && e.name[0] != 0) {
+            if (!streamer && c.feat[F_ESP_NAME] && e.name[0] != 0) {
                 NSString* nm = [NSString stringWithUTF8String:e.name];
-                if (nm.length > 0 && c.feat[F_ESP_NAME]) {
+                if (nm.length > 0) {
                     NSDictionary* attrs = @{
                         NSFontAttributeName: [UIFont systemFontOfSize:10.0],
                         NSForegroundColorAttributeName: [UIColor whiteColor]
                     };
                     CGSize sz = [nm sizeWithAttributes:attrs];
                     [nm drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f,
-                                                b.box.y - sz.height - (c.feat[F_ESP_DISTANCE] ? 15.0f : 2.0f))
+                                                label_y - sz.height)
                      withAttributes:attrs];
+                    label_y -= sz.height + 1.0f;
                 }
+            }
+            if (c.feat[F_ESP_HEROID] && !streamer) {
+                NSString* hid = [NSString stringWithFormat:@"ID %d", e.hero_id];
+                NSDictionary* attrs = @{
+                    NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold],
+                    NSForegroundColorAttributeName: [UIColor colorWithRed:0.70 green:0.86 blue:1.0 alpha:1.0]
+                };
+                CGSize sz = [hid sizeWithAttributes:attrs];
+                [hid drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f,
+                                             label_y - sz.height)
+                 withAttributes:attrs];
+                label_y -= sz.height + 1.0f;
             }
             if (c.feat[F_ESP_SKILLCD] && e.skill_cd_n > 0) {
                 float y = b.box.y + b.box.h + 2.0f;
@@ -225,6 +241,65 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                      withAttributes:attrs];
                     y += 10.0f;
                 }
+            }
+        }
+    }
+
+    // ---- Edge Hero Indicators: off-screen enemy arrows pinned to the border ----
+    if (c.feat[F_ESP_EDGE]) {
+        float cxs = sw * 0.5f, cys = sh * 0.5f;
+        float inset = 22.0f;
+        float hw = cxs - inset, hh = cys - inset;
+        for (int i = 0; i < rt->eng.ent_count && i < MAX_ENTITIES; ++i) {
+            const Entity& e = rt->eng.ents[i];
+            if (!e.valid || e.hp <= 0 || e.team == 0) continue;
+            float dist = v3_dist(v3(e.feet[0], e.feet[1], e.feet[2]),
+                                 v3(rt->eng.local[0], rt->eng.local[1], rt->eng.local[2]));
+            if (dist > maxd) continue;
+            ScreenResult rh;
+            bool on_screen = false;
+            float sx = 0.0f, sy = 0.0f;
+            if (e.has_screen) {
+                sx = e.scr_head[0]; sy = e.scr_head[1];
+                on_screen = sx >= 0.0f && sx <= sw && sy >= 0.0f && sy <= sh;
+            } else if (world_to_screen(rt->eng.view, v3(e.head[0], e.head[1], e.head[2]),
+                                       rt->eng.view_layout, sw, sh, false, &rh) && rh.w > 0.001f) {
+                sx = rh.pos.x; sy = rh.pos.y;
+                on_screen = rh.onscreen;
+            }
+            if (on_screen) continue;
+            float dx, dy;
+            if (sx != 0.0f || sy != 0.0f) {
+                dx = sx - cxs; dy = sy - cys;
+            } else {
+                // behind camera or unresolved: steer by world delta (top-down)
+                dx = e.feet[0] - rt->eng.local[0];
+                dy = -(e.feet[2] - rt->eng.local[2]);
+            }
+            float len = sqrtf(dx * dx + dy * dy);
+            if (len < 1e-3f) continue;
+            dx /= len; dy /= len;
+            float tx = fabsf(dx) > 1e-4f ? hw / fabsf(dx) : 1e9f;
+            float ty = fabsf(dy) > 1e-4f ? hh / fabsf(dy) : 1e9f;
+            float t = tx < ty ? tx : ty;
+            float px = cxs + dx * t, py = cys + dy * t;
+            // arrowhead pointing outward
+            float ang = atan2f(dy, dx);
+            float a1 = ang + 2.5f, a2 = ang - 2.5f;
+            CGContextSetRGBFillColor(ctx, 1.0, 0.28, 0.33, 0.95);
+            CGContextMoveToPoint(ctx, px, py);
+            CGContextAddLineToPoint(ctx, px + cosf(a1) * 10.0f, py + sinf(a1) * 10.0f);
+            CGContextAddLineToPoint(ctx, px + cosf(a2) * 10.0f, py + sinf(a2) * 10.0f);
+            CGContextClosePath(ctx);
+            CGContextFillPath(ctx);
+            if (!streamer) {
+                NSString* dt = [NSString stringWithFormat:@"%.0fm", dist];
+                NSDictionary* attrs = @{
+                    NSFontAttributeName: [UIFont boldSystemFontOfSize:9.0],
+                    NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.5 blue:0.55 alpha:1.0]
+                };
+                [dt drawAtPoint:CGPointMake(px - dx * 16.0f - 8.0f, py - dy * 16.0f - 5.0f)
+                 withAttributes:attrs];
             }
         }
     }
@@ -1573,8 +1648,10 @@ static void ts_ov_log(const char* fmt, ...) {
         [self addSubtabs:@[@"Player", @"Monster", @"Alert"]];
         if (subTab == 0) {
             [self addPillRow:@"Player ESP" fid:F_ESP_BOX];
-            static const int fids[6] = {F_ESP_LINE, F_ESP_BOX, F_ESP_HEALTH, F_ESP_DISTANCE, F_ESP_NAME, F_ESP_SKILLCD};
-            [self addChecks:fids titles:@[@"Line", @"Box", @"Health", @"Distance", @"Hero Name", @"Skills Cooldown"] cols:2];
+            static const int fids[8] = {F_ESP_LINE, F_ESP_BOX, F_ESP_HEALTH, F_ESP_DISTANCE,
+                                        F_ESP_NAME, F_ESP_HEROID, F_ESP_SKILLCD, F_ESP_EDGE};
+            [self addChecks:fids titles:@[@"Line", @"Box", @"Health", @"Distance",
+                                          @"Hero Name", @"Hero ID", @"Skills Cooldown", @"Edge Indicators"] cols:2];
             [self addSliderTag:4 title:@"ESP Max Distance" min:10 max:300 value:(float)rt->cfg.esp_max_dist
                        display:^NSString*(int v) { return [NSString stringWithFormat:@"%d m", v]; }];
             [self addSliderTag:5 title:@"Box Width" min:20 max:90 value:(float)rt->cfg.esp_width_pct

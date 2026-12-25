@@ -27,6 +27,8 @@ enum FeatureId {
     F_ESP_SKILLCD,
     F_ESP_MONSTER,
     F_ESP_ALERT,
+    F_ESP_HEROID,
+    F_ESP_EDGE,
     F_SKIN_UNLOCK,
     F_COUNT
 };
@@ -60,6 +62,8 @@ static inline const FeatureDef* feature_defs() {
         {F_ESP_SKILLCD,         "esp_skillcd",          "Skills Cooldown",    true},
         {F_ESP_MONSTER,         "esp_monster",          "Monster ESP",        true},
         {F_ESP_ALERT,           "esp_alert",            "Alert ESP",          false},
+        {F_ESP_HEROID,          "esp_heroid",           "Hero ID",            false},
+        {F_ESP_EDGE,            "esp_edge",             "Edge Indicators",    false},
         {F_SKIN_UNLOCK,         "skin_unlock",          "Skin Unlock",        false},
     };
     return defs;
