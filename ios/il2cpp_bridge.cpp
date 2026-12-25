@@ -77,6 +77,8 @@ static int g_stat_mgr = 0;
 static int g_stat_find = 0;
 static int g_stat_finderr = 0;
 static int g_stat_updates = 0;
+static int g_stat_exc = 0;
+static int g_stat_camcand = 0;
 
 static size_t slen(const char* s) {
     size_t n = 0;
@@ -160,6 +162,7 @@ static void* dlsym_any(const char* name) {
 struct Bridge {
     bool tried;
     bool ready;
+    Il2CppDomain* domain;
 
     Il2CppDomain* (*domain_get)(void);
     const Il2CppAssembly** (*domain_get_assemblies)(const Il2CppDomain*, size_t*);
@@ -176,6 +179,8 @@ struct Bridge {
     Il2CppReflectionType* (*type_get_object)(const Il2CppType*);
     Il2CppObject* (*runtime_invoke)(const Il2CppMethod*, Il2CppObject*, void**, void**);
     Il2CppClass* (*object_get_class)(Il2CppObject*);
+    void* (*thread_attach)(void*);
+    void* (*thread_current)(void);
 
     // fields
     const Il2CppField* (*class_get_field_from_name)(Il2CppClass*, const char*);
@@ -531,8 +536,10 @@ static bool pick_field(Il2CppClass* k, const char* const* names, int n_names,
                 if (require_static && g_b.field_get_flags &&
                     (g_b.field_get_flags(f) & 0x10) == 0) continue;
                 size_t off = g_b.field_get_offset ? g_b.field_get_offset(f) : 0;
-                if (!off) continue;
-                // Return the defining class as fcls; fill offset + kind.
+                if (!off) {
+                    if (!require_static) continue;
+                    off = 1;  // static: first field can sit at static-blob offset 0
+                }
                 fill_pick(out, f, names[i], off);
                 return true;
             }
@@ -594,10 +601,23 @@ static const Il2CppMethod* class_method(Il2CppClass* k, const char* name, int ar
 // ---- boxing / runtime_invoke helpers -------------------------------------
 static const size_t kBoxHeader = 16;  // Il2CppObject { klass, monitor }
 
+static inline void note_exc(void* exc) {
+    if (exc) g_stat_exc++;
+}
+
+// il2cpp requires the calling OS thread to be attached to the domain before
+// runtime_invoke. thread_attach wants the domain pointer, not NULL; an already
+// attached thread returns its existing Il2CppThread and is a cheap no-op.
+static void ensure_thread_attached(void) {
+    if (g_b.thread_current && g_b.thread_current()) return;
+    if (g_b.thread_attach && g_b.domain) (void)g_b.thread_attach(g_b.domain);
+}
+
 static bool invoke_vec3(const Il2CppMethod* m, Il2CppObject* obj, Vec3* out) {
     if (!m || !out || !g_b.runtime_invoke) return false;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, NULL, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     memcpy(out, (const char*)r + kBoxHeader, sizeof(Vec3));
     return true;
@@ -607,6 +627,7 @@ static bool invoke_mat4(const Il2CppMethod* m, Il2CppObject* obj, Mat4* out) {
     if (!m || !out || !g_b.runtime_invoke) return false;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, NULL, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     memcpy(out, (const char*)r + kBoxHeader, sizeof(Mat4));
     return true;
@@ -616,6 +637,7 @@ static bool invoke_float0(const Il2CppMethod* m, Il2CppObject* obj, float* out) 
     if (!m || !out || !g_b.runtime_invoke) return false;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, NULL, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     memcpy(out, (const char*)r + kBoxHeader, sizeof(float));
     return true;
@@ -627,6 +649,7 @@ static bool invoke_float1(const Il2CppMethod* m, Il2CppObject* obj, float arg) {
     void* args[1] = {a0};
     void* exc = NULL;
     g_b.runtime_invoke(m, obj, args, &exc);
+    note_exc(exc);
     return exc == NULL;
 }
 
@@ -636,6 +659,7 @@ static bool invoke_vec3_arg1(const Il2CppMethod* m, Il2CppObject* obj, Vec3 arg,
     void* args[1] = {a0};
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, args, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     memcpy(out, (const char*)r + kBoxHeader, sizeof(Vec3));
     return true;
@@ -645,6 +669,7 @@ static Il2CppObject* invoke_obj(const Il2CppMethod* m, Il2CppObject* obj, void**
     if (!m || !g_b.runtime_invoke) return NULL;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, args, &exc);
+    note_exc(exc);
     if (exc) return NULL;
     return r;
 }
@@ -653,6 +678,7 @@ static bool invoke_bool0(const Il2CppMethod* m, Il2CppObject* obj, bool* out) {
     if (!m || !out || !g_b.runtime_invoke) return false;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, NULL, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     unsigned char b = 0;
     memcpy(&b, (const char*)r + kBoxHeader, 1);
@@ -664,6 +690,7 @@ static bool invoke_int0(const Il2CppMethod* m, Il2CppObject* obj, int* out) {
     if (!m || !out || !g_b.runtime_invoke) return false;
     void* exc = NULL;
     Il2CppObject* r = g_b.runtime_invoke(m, obj, NULL, &exc);
+    note_exc(exc);
     if (exc || !r) return false;
     int32_t v = 0;
     memcpy(&v, (const char*)r + kBoxHeader, sizeof(v));
@@ -693,6 +720,9 @@ struct Bindings {
     const Il2CppMethod* m_get_all_cameras;
     const Il2CppMethod* m_get_proj_matrix;
     const Il2CppMethod* m_get_world_to_cam;
+    const Il2CppMethod* m_get_cam_depth;
+    const Il2CppMethod* m_get_cam_ortho;
+    const Il2CppMethod* m_get_cam_enabled;
     const Il2CppMethod* m_world_to_screen;
     const Il2CppMethod* m_world_to_viewport;
     const Il2CppMethod* m_get_fov;
@@ -760,6 +790,9 @@ static void bind_engine_classes(void) {
     g_k.m_get_all_cameras = class_method(g_k.kCamera, "get_allCameras", 0);
     g_k.m_get_proj_matrix = class_method(g_k.kCamera, "get_projectionMatrix", 0);
     g_k.m_get_world_to_cam = class_method(g_k.kCamera, "get_worldToCameraMatrix", 0);
+    g_k.m_get_cam_depth = class_method(g_k.kCamera, "get_depth", 0);
+    g_k.m_get_cam_ortho = class_method(g_k.kCamera, "get_orthographic", 0);
+    g_k.m_get_cam_enabled = class_method(g_k.kCamera, "get_enabled", 0);
     g_k.m_world_to_screen = class_method(g_k.kCamera, "WorldToScreenPoint", 1);
     g_k.m_world_to_viewport = class_method(g_k.kCamera, "WorldToViewportPoint", 1);
     g_k.m_get_fov = class_method(g_k.kCamera, "get_fieldOfView", 0);
@@ -805,6 +838,8 @@ static bool resolve_exports(void) {
     sym_opt("il2cpp_type_get_object", &g_b.type_get_object);
     sym_opt("il2cpp_runtime_invoke", &g_b.runtime_invoke);
     sym_opt("il2cpp_object_get_class", &g_b.object_get_class);
+    sym_opt("il2cpp_thread_attach", &g_b.thread_attach);
+    sym_opt("il2cpp_thread_current", &g_b.thread_current);
     sym_opt("il2cpp_class_get_field_from_name", &g_b.class_get_field_from_name);
     sym_opt("il2cpp_class_get_field_count", &g_b.class_get_field_count);
     sym_opt("il2cpp_class_get_fields", &g_b.class_get_fields);
@@ -853,7 +888,11 @@ static const Il2CppImage* find_image(const Il2CppDomain* dom, const char* file, 
 // ---- FindObjectsOfType / FindObjectsByType across Unity versions --------
 static Il2CppObject* invoke_find(Il2CppReflectionType* type_obj) {
     if (!type_obj) return NULL;
-    void* args[2] = {(void*)type_obj, NULL};
+    // runtime_invoke takes an array of pointers to argument values; the
+    // reflection Type argument is a reference, so args[0] must point at the
+    // slot holding the object pointer (not the pointer itself).
+    void* type_arg = (void*)type_obj;
+    void* args[2] = {&type_arg, NULL};
     Il2CppObject* r = NULL;
     if (g_k.m_find_by_type_22_1) {
         r = invoke_obj(g_k.m_find_by_type_22_1, NULL, args);
@@ -1309,6 +1348,45 @@ static bool obj_pos(Il2CppObject* obj, EntFields* f, Vec3* out) {
     if (pick_field(k, kMField, 5, FM_MAIN, false, &mp) && mp.off && mp.is_ref) {
         Il2CppObject* comp = NULL;
         if (obj_read(obj, mp.off, &comp) && comp && component_transform_pos(comp, out)) return true;
+    }
+    // 2b) ShowEntity -> logicFighter (get_logicFighter()/m_logicFighter) ->
+    //     mainComponent -> transform -> position. This is the chain the
+    //     reference mod resolves at runtime; m_vCachePosition is only a
+    //     fallback because newer builds leave it stale/zero.
+    {
+        static const char* const kLfMethods[] = {"get_logicFighter", "get_LogicFighter",
+            "get_Fighter", "get_logicEntity"};
+        const Il2CppMethod* lm = class_method_n(k, kLfMethods, 4, false, 0);
+        if (lm) {
+            Il2CppObject* lf = invoke_obj(lm, obj, NULL);
+            if (lf) {
+                if (component_transform_pos(lf, out)) return true;
+                Il2CppClass* lk = class_of_obj(lf);
+                const Il2CppMethod* lgm = class_method(lk, "get_mainComponent", 0);
+                if (!lgm) lgm = class_method(lk, "get_MainComponent", 0);
+                if (lgm) {
+                    Il2CppObject* comp = invoke_obj(lgm, lf, NULL);
+                    if (comp && component_transform_pos(comp, out)) return true;
+                }
+                if (obj_direct_pos(lf, ent_fields(lk), out)) return true;
+            }
+        }
+        static const char* const kLfFields[] = {"m_logicFighter", "m_LogicFighter",
+            "m_Fighter", "m_pLogicFighter", "m_LogicEntity"};
+        PickCtx lf;
+        if (pick_field(k, kLfFields, 5, FM_NONE, false, &lf) && lf.off && lf.is_ref) {
+            Il2CppObject* lfo = NULL;
+            if (obj_read(obj, lf.off, &lfo) && lfo) {
+                if (component_transform_pos(lfo, out)) return true;
+                Il2CppClass* lk = class_of_obj(lfo);
+                const Il2CppMethod* lgm = class_method(lk, "get_mainComponent", 0);
+                if (!lgm) lgm = class_method(lk, "get_MainComponent", 0);
+                if (lgm) {
+                    Il2CppObject* comp = invoke_obj(lgm, lfo, NULL);
+                    if (comp && component_transform_pos(comp, out)) return true;
+                }
+            }
+        }
     }
     // 3) Cached position field / getPosition().
     if (obj_direct_pos(obj, f, out)) return true;
@@ -1829,11 +1907,41 @@ static void collect_from_find(Collected* c) {
 }
 
 // ---- camera projection + FOV zoom ------------------------------------------
-static Il2CppObject* pick_camera_obj(void) {
-    if (g_k.m_get_main_camera) {
-        Il2CppObject* mc = invoke_obj(g_k.m_get_main_camera, NULL, NULL);
-        if (mc) return mc;
+static bool cam_usable(Il2CppObject* c) {
+    if (!c) return false;
+    if (g_k.m_get_cam_enabled) {
+        bool en = false;
+        if (invoke_bool0(g_k.m_get_cam_enabled, c, &en) && !en) return false;
     }
+    if (g_k.m_get_cam_ortho) {
+        bool ortho = false;
+        if (invoke_bool0(g_k.m_get_cam_ortho, c, &ortho) && ortho) return false;
+    }
+    if (g_k.m_get_fov) {
+        float fov = 0.0f;
+        if (invoke_float0(g_k.m_get_fov, c, &fov) && fov > 1.0f && fov < 170.0f) return true;
+        // No usable fieldOfView value: fall through to the matrix check.
+    }
+    return true;
+}
+
+static float cam_depth(Il2CppObject* c) {
+    float d = 0.0f;
+    if (c && g_k.m_get_cam_depth && invoke_float0(g_k.m_get_cam_depth, c, &d) && d == d)
+        return d;
+    return -1000000.0f;
+}
+
+static Il2CppObject* pick_camera_obj(void) {
+    Il2CppObject* main_cam = g_k.m_get_main_camera
+        ? invoke_obj(g_k.m_get_main_camera, NULL, NULL) : NULL;
+    if (main_cam && cam_usable(main_cam)) {
+        g_stat_camcand = 1;
+        return main_cam;
+    }
+    Il2CppObject* best = NULL;
+    float best_depth = -1.0e9f;
+    int cand = 0;
     if (g_k.m_get_all_cameras) {
         Il2CppObject* arr_obj = invoke_obj(g_k.m_get_all_cameras, NULL, NULL);
         if (arr_obj) {
@@ -1841,11 +1949,21 @@ static Il2CppObject* pick_camera_obj(void) {
             if (arr->max_length > 0 && arr->max_length < 1024) {
                 Il2CppObject* items[32];
                 int n = array_ref_items(arr, items, 32, 0);
-                for (int i = 0; i < n; ++i)
-                    if (items[i]) return items[i];
+                for (int i = 0; i < n; ++i) {
+                    Il2CppObject* c = items[i];
+                    if (!c || !cam_usable(c)) continue;
+                    cand++;
+                    float d = cam_depth(c);
+                    if (!best || d > best_depth) { best = c; best_depth = d; }
+                }
             }
         }
     }
+    g_stat_camcand = cand;
+    if (best) return best;
+    // Main camera failed the usable check but may still carry a projection
+    // (some MLBB builds mark the gameplay camera disabled on the managed side).
+    if (main_cam) return main_cam;
     return NULL;
 }
 
@@ -1934,19 +2052,52 @@ static bool have_screen_projection(void) {
 }
 
 // ---- init ------------------------------------------------------------------
+// Score a manager candidate: the real manager is the class that carries the
+// static Instance handle or the ShowEntity containers. Names alone lie
+// (LogicBattleManager exists but exposes the runtime handle, while
+// BattleManager owns the m_dicPlayerShow / m_LocalPlayerShow containers).
+static int score_manager_class(Il2CppClass* k) {
+    if (!k) return 0;
+    int sc = 0;
+    const char* nm = cname(k);
+    if (class_field_off(k, "m_dicPlayerShow")) sc += 100;
+    if (class_field_off(k, "m_LocalPlayerShow")) sc += 60;
+    if (class_field_off(k, "m_dicMonsterShow")) sc += 40;
+    if (class_field_off(k, "m_dicHeroShow") || class_field_off(k, "m_dicAllyShow") ||
+        class_field_off(k, "m_dicEnemyShow")) sc += 30;
+    static const char* const kInst[] = {"Instance", "m_Instance", "s_Instance", "_instance"};
+    for (int i = 0; i < 4; ++i) {
+        if (class_field_off(k, kInst[i])) { sc += 120; break; }
+    }
+    if (strcmp(nm, "LogicBattleManager") == 0) sc += 15;
+    else if (strcmp(nm, "BattleManager") == 0) sc += 25;
+    else if (has_ci(nm, "BattleManage")) sc += 10;
+    return sc;
+}
+
+static Il2CppClass* g_mgr_candidates[16];
+static int g_mgr_candidate_n = 0;
+
+static void consider_manager_class(Il2CppClass* k) {
+    if (!k) return;
+    for (int i = 0; i < g_mgr_candidate_n; ++i)
+        if (g_mgr_candidates[i] == k) return;
+    if (g_mgr_candidate_n >= 16) return;
+    g_mgr_candidates[g_mgr_candidate_n++] = k;
+}
+
 static bool bind_game_classes(void) {
     if (!g_k.asm_csharp) return false;
     static const char* const kMgrNames[] = {"LogicBattleManager", "LogicBattleManage",
         "BattleManager", "BattleManage", "GameBattleManager", "BattleDataManager",
         "LogicBattleData", "BattleData", "BattleInstance"};
-    for (size_t i = 0; i < sizeof(kMgrNames) / sizeof(kMgrNames[0]) && !g_k.kManagerClass; ++i) {
+    for (size_t i = 0; i < sizeof(kMgrNames) / sizeof(kMgrNames[0]); ++i) {
         Il2CppClass* k = class_asm_any_ns(kMgrNames[i]);
-        if (k) g_k.kManagerClass = k;
+        if (k) consider_manager_class(k);
     }
-    if (!g_k.kManagerClass && g_b.image_get_class_count && g_b.image_get_class) {
+    if (g_b.image_get_class_count && g_b.image_get_class) {
         size_t n = g_b.image_get_class_count(g_k.asm_csharp);
         if (n > 60000) n = 60000;
-        int best = 0;
         for (size_t i = 0; i < n; ++i) {
             Il2CppClass* k = g_b.image_get_class(g_k.asm_csharp, i);
             if (!k) continue;
@@ -1954,31 +2105,52 @@ static bool bind_game_classes(void) {
             if (!nm[0]) continue;
             if (!has_ci(nm, "BattleManage") && !has_ci(nm, "BattleData") &&
                 !has_ci(nm, "LogicBattle")) continue;
-            int sc = 10;
-            if (class_field_off(k, "m_dicPlayerShow")) sc += 100;
-            if (class_field_off(k, "m_LocalPlayerShow")) sc += 50;
-            if (class_field_off(k, "m_dicMonsterShow")) sc += 30;
-            if (strcmp(nm, "LogicBattleManager") == 0) sc += 40;
-            if (sc > best) { best = sc; g_k.kManagerClass = k; }
+            consider_manager_class(k);
         }
+    }
+    // Pick highest-scoring candidate across the whole set (never stop at the
+    // first name hit).
+    int best = 0;
+    for (int i = 0; i < g_mgr_candidate_n; ++i) {
+        Il2CppClass* k = g_mgr_candidates[i];
+        int sc = score_manager_class(k);
+        blog("manager cand[%d]=%s score=%d\n", i, cname(k), sc);
+        if (sc > best) { best = sc; g_k.kManagerClass = k; }
     }
     if (g_k.kManagerClass) {
         static const char* const kInst[] = {"Instance", "m_Instance", "s_Instance",
             "_instance", "s_instance", "m_instance", "m_BattleData", "m_BattleManager"};
         PickCtx p;
+        bool have_inst = false;
         if (pick_field(g_k.kManagerClass, kInst, (int)(sizeof(kInst) / sizeof(kInst[0])),
                        FM_NONE, true, &p) && p.f) {
             g_k.f_mgr_instance = (Il2CppField*)p.f;
+            have_inst = true;
             blog("manager: %s static field %s off=%zu\n", cname(g_k.kManagerClass), p.name, p.off);
         } else {
             blog("manager: %s no static Instance field\n", cname(g_k.kManagerClass));
+        }
+        // A second candidate that owns the Instance handle also gets its field
+        // cached on the class that carries it; if the chosen class lacks the
+        // handle, fall back to scanning candidates for one that has it.
+        if (!have_inst) {
+            for (int i = 0; i < g_mgr_candidate_n; ++i) {
+                Il2CppClass* k = g_mgr_candidates[i];
+                if (k == g_k.kManagerClass) continue;
+                if (pick_field(k, kInst, (int)(sizeof(kInst) / sizeof(kInst[0])),
+                               FM_NONE, true, &p) && p.f) {
+                    blog("manager: instance field %s lives on %s\n", p.name, cname(k));
+                    g_k.f_mgr_instance = (Il2CppField*)p.f;
+                    break;
+                }
+            }
         }
         blog("manager: %s dicPlayer=%d local=%d dicMonster=%d\n", cname(g_k.kManagerClass),
              class_field_off(g_k.kManagerClass, "m_dicPlayerShow") ? 1 : 0,
              class_field_off(g_k.kManagerClass, "m_LocalPlayerShow") ? 1 : 0,
              class_field_off(g_k.kManagerClass, "m_dicMonsterShow") ? 1 : 0);
     } else {
-        blog("manager: LogicBattleManager not found in Assembly-CSharp\n");
+        blog("manager: no BattleManager class found in Assembly-CSharp\n");
     }
     return g_k.kManagerClass != NULL;
 }
@@ -1987,6 +2159,7 @@ static bool resolve_il2cpp(void) {
     if (!resolve_exports()) return false;
     Il2CppDomain* dom = g_b.domain_get ? g_b.domain_get() : NULL;
     if (!dom) { blog("il2cpp: domain_get returned null\n"); return false; }
+    g_b.domain = dom;
     g_k.asm_csharp = find_image(dom, "Assembly-CSharp.dll", "Assembly-CSharp");
     g_k.core_module = find_image(dom, "UnityEngine.CoreModule.dll", "UnityEngine.CoreModule");
     if (!g_k.core_module) g_k.core_module = find_image(dom, "UnityEngine.dll", "UnityEngine");
@@ -2052,6 +2225,8 @@ extern "C" int ts_il2cpp_init(void) {
     g_stat_find = 0;
     g_stat_finderr = 0;
     g_stat_updates = 0;
+    g_stat_exc = 0;
+    g_stat_camcand = 0;
 
     if (!resolve_il2cpp()) {
         blog("il2cpp: resolve failed (attempt %d)\n", attempts);
@@ -2073,10 +2248,10 @@ extern "C" int ts_il2cpp_ready(void) {
 extern "C" void ts_il2cpp_status(char* out, int cap) {
     if (!out || cap < 16) return;
     snprintf(out, (size_t)cap,
-        "brg=%d rdy=%d mgr=%d ent=%d on=%d cam=%d loc=%d obj=%d posf=%d hp0=%d",
+        "brg=%d rdy=%d mgr=%d ent=%d on=%d cam=%d ca=%d loc=%d obj=%d posf=%d hp0=%d ex=%d",
         g_b.ready ? 1 : 0, g_k.ready ? 1 : 0, g_stat_mgr, g_stat_ents,
-        g_stat_onscreen, g_stat_cam, g_stat_local, g_stat_objs,
-        g_stat_posfail, g_stat_hpzero);
+        g_stat_onscreen, g_stat_cam, g_stat_camcand, g_stat_local, g_stat_objs,
+        g_stat_posfail, g_stat_hpzero, g_stat_exc);
 }
 
 extern "C" void ts_il2cpp_report(void) {
@@ -2091,11 +2266,11 @@ extern "C" void ts_il2cpp_report(void) {
     if (g_log_len > 0) fwrite(g_log, 1, (size_t)g_log_len, fp);
     char st[256];
     int sl = snprintf(st, sizeof(st),
-        "status: ticks=%d ents=%d onscr=%d cam=%d local=%d objs=%d posfail=%d hpzero=%d "
-        "hpunknown=%d mgr=%d find=%d finderr=%d ready=%d\n",
-        g_stat_ticks, g_stat_ents, g_stat_onscreen, g_stat_cam, g_stat_local,
-        g_stat_objs, g_stat_posfail, g_stat_hpzero, g_stat_hpunknown,
-        g_stat_mgr, g_stat_find, g_stat_finderr, g_k.ready ? 1 : 0);
+        "status: ticks=%d ents=%d onscr=%d cam=%d camcand=%d local=%d objs=%d posfail=%d hpzero=%d "
+        "hpunknown=%d mgr=%d find=%d finderr=%d exc=%d ready=%d\n",
+        g_stat_ticks, g_stat_ents, g_stat_onscreen, g_stat_cam, g_stat_camcand,
+        g_stat_local, g_stat_objs, g_stat_posfail, g_stat_hpzero, g_stat_hpunknown,
+        g_stat_mgr, g_stat_find, g_stat_finderr, g_stat_exc, g_k.ready ? 1 : 0);
     if (sl > 0) fwrite(st, 1, (size_t)sl, fp);
     fclose(fp);
 }
@@ -2103,6 +2278,8 @@ extern "C" void ts_il2cpp_report(void) {
 extern "C" int ts_il2cpp_update(void* engine_ptr) {
     ps::Engine* eng = (ps::Engine*)engine_ptr;
     if (!eng || !ts_il2cpp_ready()) return 0;
+    ensure_thread_attached();
+    g_stat_exc = 0;
 
     // 1) Camera + FOV + fallback matrix.
     Il2CppObject* cam = pick_camera_obj();
