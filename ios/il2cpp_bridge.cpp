@@ -1085,8 +1085,8 @@ static Il2CppClass* field_array_elem_class(const Il2CppField* f, Il2CppClass* ar
         if (tc) {
             ec = array_elem_class(tc);
             if (ec) return ec;
-            // class_from_type on an array type may already give the element on some runtimes
-            if (array_elem_class(tc) == NULL && tc != arr_obj_cls) return tc;
+            // NOTE: tc is the array class itself, never the element. Returning
+            // it here caused Entry structs to be walked as object pointers.
         }
     }
     return NULL;
@@ -1113,8 +1113,7 @@ static int container_collect(Il2CppObject* cont, Il2CppObject** out, int cap) {
             Il2CppObject* arr_obj = NULL;
             if (obj_read(cont, p.off, &arr_obj) && arr_obj) {
                 Il2CppClass* acls = class_of_obj(arr_obj);
-                Il2CppClass* aec = acls ? field_array_elem_class(p.f, acls) : NULL;
-                if (acls && (array_holds_refs(acls) || (aec && !class_is_value(aec))))
+                if (acls && array_holds_refs(acls))
                     return array_ref_items((Il2CppArray*)arr_obj, out, cap, 0);
             }
         }
@@ -1584,7 +1583,8 @@ static Il2CppObject* manager_instance(void) {
                 int n = array_ref_items(arr, items, 8, 0);
                 for (int i = 0; i < n; ++i)
                     if (items[i] && class_of_obj(items[i]) == g_k.kManagerClass) return items[i];
-                if (n > 0) return items[0];
+                // No class match: return NULL. Guessing items[0] fed garbage
+                // offsets into the collectors and crashed at launch.
             }
         }
     }
@@ -1732,7 +1732,9 @@ static int collect_from_manager(Il2CppObject* mgr, Collected* c) {
     // Field sweep fallback: named dictionaries yielded nothing (renamed on
     // this build, or dictionary walk differs). Try every object-reference
     // field of the manager class as a container, deduped by object pointer.
-    if (c->n == before) {
+    if (c->n == before && c->have_local) {
+        // have_local gate: in lobby/no-match the manager containers are not
+        // populated yet and sweeping them walks stale/garbage references.
         SweepCtx s;
         memset(&s, 0, sizeof(s));
         s.c = c;
