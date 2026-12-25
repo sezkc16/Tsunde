@@ -146,20 +146,46 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
 
             EspBox b = esp_box(rh.pos.x, rh.pos.y, rf.pos.x, rf.pos.y, wfrac, 0.02f);
 
+            // Powersoft-style snapline: local feet -> enemy feet, [Nm] mid-label.
             if (c.feat[F_ESP_LINE]) {
-                CGContextSetRGBStrokeColor(ctx, cr, cg, cb, 0.55);
-                CGContextSetLineWidth(ctx, 1.0);
-                CGContextMoveToPoint(ctx, sw * 0.5f, sh);
+                ScreenResult rl;
+                bool have_local = world_to_screen(rt->eng.view, v3(rt->eng.local[0], rt->eng.local[1], rt->eng.local[2]),
+                                                  rt->eng.view_layout, sw, sh, false, &rl);
+                float lx = have_local ? rl.pos.x : sw * 0.5f;
+                float ly = have_local ? rl.pos.y : sh;
+                CGContextSetRGBStrokeColor(ctx, cr, cg, cb, 0.65);
+                CGContextSetLineWidth(ctx, 1.2);
+                CGContextMoveToPoint(ctx, lx, ly);
                 CGContextAddLineToPoint(ctx, rf.pos.x, rf.pos.y);
                 CGContextStrokePath(ctx);
+                CGContextSetRGBFillColor(ctx, cr, cg, cb, 1.0);
+                CGContextFillEllipseInRect(ctx, CGRectMake(rf.pos.x - 2.5f, rf.pos.y - 2.5f, 5.0f, 5.0f));
+                if (!streamer && c.feat[F_ESP_DISTANCE]) {
+                    NSString* dt = [NSString stringWithFormat:@"[%.0fM]", dist];
+                    NSDictionary* attrs = @{
+                        NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
+                        NSForegroundColorAttributeName: [UIColor colorWithRed:cr green:cg blue:cb alpha:1.0]
+                    };
+                    CGSize sz = [dt sizeWithAttributes:attrs];
+                    float mx = 0.5f * (lx + rf.pos.x) - sz.width * 0.5f;
+                    float my = 0.5f * (ly + rf.pos.y) - sz.height;
+                    CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 0.45);
+                    CGContextFillRect(ctx, CGRectMake(mx - 2.0f, my - 1.0f, sz.width + 4.0f, sz.height + 2.0f));
+                    [dt drawAtPoint:CGPointMake(mx, my) withAttributes:attrs];
+                }
             }
             if (c.feat[F_ESP_BOX]) {
-                CGContextSetRGBStrokeColor(ctx, cr, cg, cb, 0.95);
-                CGContextSetLineWidth(ctx, 1.5);
-                CGContextStrokeRect(ctx, CGRectMake(b.box.x, b.box.y, b.box.w, b.box.h));
-                CGContextStrokeEllipseInRect(ctx, CGRectMake(rh.pos.x - b.head_r,
-                                                             rh.pos.y - b.head_r,
-                                                             b.head_r * 2.0f, b.head_r * 2.0f));
+                // Corner-bracket box (Powersoft screenshot style).
+                float bx = b.box.x, by = b.box.y, bw = b.box.w, bh = b.box.h;
+                float arm = fminf(bw * 0.32f, bh * 0.28f);
+                if (arm < 4.0f) arm = 4.0f;
+                CGContextSetRGBStrokeColor(ctx, cr, cg, cb, 0.98);
+                CGContextSetLineWidth(ctx, 1.6);
+                CGContextMoveToPoint(ctx, bx, by + arm); CGContextAddLineToPoint(ctx, bx, by); CGContextAddLineToPoint(ctx, bx + arm, by);
+                CGContextMoveToPoint(ctx, bx + bw - arm, by); CGContextAddLineToPoint(ctx, bx + bw, by); CGContextAddLineToPoint(ctx, bx + bw, by + arm);
+                CGContextMoveToPoint(ctx, bx + bw, by + bh - arm); CGContextAddLineToPoint(ctx, bx + bw, by + bh); CGContextAddLineToPoint(ctx, bx + bw - arm, by + bh);
+                CGContextMoveToPoint(ctx, bx + arm, by + bh); CGContextAddLineToPoint(ctx, bx, by + bh); CGContextAddLineToPoint(ctx, bx, by + bh - arm);
+                CGContextStrokePath(ctx);
             }
             if (c.feat[F_ESP_SKELETON]) {
                 float cx = 0.5f * (rh.pos.x + rf.pos.x);
@@ -178,18 +204,41 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                 CGContextAddLineToPoint(ctx, b.box.x + b.box.w * 0.75f, b.box.y + b.box.h);
                 CGContextStrokePath(ctx);
             }
+            // Powersoft-style: HP bar across the top of the box.
             if (c.feat[F_ESP_HEALTH] && e.max_hp > 0) {
                 float frac = clampf((float)e.hp / (float)e.max_hp, 0.0f, 1.0f);
-                CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 0.6);
-                CGContextFillRect(ctx, CGRectMake(b.health.x - 1, b.health.y - 1,
-                                                  b.health.w + 2, b.health.h + 2));
-                CGContextSetRGBFillColor(ctx, 0.25 + 0.7 * (1.0 - frac), 0.85 * frac + 0.15, 0.25, 0.95);
-                float fh = b.health.h * frac;
-                CGContextFillRect(ctx, CGRectMake(b.health.x, b.health.y + (b.health.h - fh),
-                                                  b.health.w, fh));
+                float hw = clampf(b.box.w, 18.0f, 90.0f);
+                float hx = b.box.x + (b.box.w - hw) * 0.5f;
+                float hy = b.box.y - 13.0f;
+                CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 0.72);
+                CGContextFillRect(ctx, CGRectMake(hx - 1.0f, hy - 1.0f, hw + 2.0f, 6.0f));
+                if (is_enemy) CGContextSetRGBFillColor(ctx, 0.92, 0.20, 0.22, 0.98);
+                else CGContextSetRGBFillColor(ctx, 0.30, 0.90, 0.34, 0.98);
+                CGContextFillRect(ctx, CGRectMake(hx, hy, hw * frac, 4.0f));
+                CGContextSetRGBStrokeColor(ctx, 1.0, 1.0, 1.0, 0.75);
+                CGContextSetLineWidth(ctx, 0.7);
+                CGContextStrokeRect(ctx, CGRectMake(hx - 1.0f, hy - 1.0f, hw + 2.0f, 6.0f));
+            }
+            // Level badge at top-left of the box (gray circle + number).
+            if (!streamer && c.feat[F_ESP_NAME]) {
+                float lr = 9.0f;
+                float lx2 = b.box.x - lr - 2.0f;
+                float ly2 = b.box.y - lr - 12.0f;
+                CGContextSetRGBFillColor(ctx, 0.16, 0.18, 0.22, 0.95);
+                CGContextFillEllipseInRect(ctx, CGRectMake(lx2 - lr, ly2 - lr, lr * 2.0f, lr * 2.0f));
+                CGContextSetRGBStrokeColor(ctx, 0.75, 0.78, 0.85, 0.9);
+                CGContextSetLineWidth(ctx, 1.0);
+                CGContextStrokeEllipseInRect(ctx, CGRectMake(lx2 - lr, ly2 - lr, lr * 2.0f, lr * 2.0f));
+                NSString* lv = @"4";
+                NSDictionary* lattrs = @{
+                    NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
+                    NSForegroundColorAttributeName: [UIColor whiteColor]
+                };
+                CGSize lsz = [lv sizeWithAttributes:lattrs];
+                [lv drawAtPoint:CGPointMake(lx2 - lsz.width * 0.5f, ly2 - lsz.height * 0.5f) withAttributes:lattrs];
             }
             float label_y = b.box.y - 2.0f;
-            if (c.feat[F_ESP_DISTANCE] && !streamer) {
+            if (c.feat[F_ESP_DISTANCE] && !streamer && !c.feat[F_ESP_LINE]) {
                 NSString* dt = [NSString stringWithFormat:@"%.0fm", dist];
                 NSDictionary* attrs = @{
                     NSFontAttributeName: [UIFont boldSystemFontOfSize:11.0],
@@ -205,7 +254,7 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                 NSString* nm = [NSString stringWithUTF8String:e.name];
                 if (nm.length > 0) {
                     NSDictionary* attrs = @{
-                        NSFontAttributeName: [UIFont systemFontOfSize:10.0],
+                        NSFontAttributeName: [UIFont boldSystemFontOfSize:12.0],
                         NSForegroundColorAttributeName: [UIColor whiteColor]
                     };
                     CGSize sz = [nm sizeWithAttributes:attrs];
@@ -227,19 +276,22 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
                  withAttributes:attrs];
                 label_y -= sz.height + 1.0f;
             }
+            // Right-side skill stack: icon dot + Ready / cooldown seconds.
             if (c.feat[F_ESP_SKILLCD] && e.skill_cd_n > 0) {
-                float y = b.box.y + b.box.h + 2.0f;
+                float sx = b.box.x + b.box.w + 6.0f;
+                float sy = b.box.y;
                 for (int s = 0; s < e.skill_cd_n && s < 4; ++s) {
-                    if (!(e.skill_cd[s] > 0.05f)) continue;
-                    NSString* cd = [NSString stringWithFormat:@"%.0fs", e.skill_cd[s]];
+                    float cdv = e.skill_cd[s];
+                    bool ready = !(cdv > 0.05f);
+                    NSString* lab = ready ? @"Ready" : [NSString stringWithFormat:@"%.0fs", cdv];
+                    CGContextSetRGBFillColor(ctx, ready ? 0.95 : 0.25, ready ? 0.25 : 0.28, ready ? 0.22 : 0.30, 0.95);
+                    CGContextFillEllipseInRect(ctx, CGRectMake(sx, sy + 2.0f, 11.0f, 11.0f));
                     NSDictionary* attrs = @{
-                        NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold],
-                        NSForegroundColorAttributeName: [UIColor colorWithRed:1.0 green:0.82 blue:0.25 alpha:1.0]
+                        NSFontAttributeName: [UIFont boldSystemFontOfSize:10.0],
+                        NSForegroundColorAttributeName: [UIColor colorWithRed:ready ? 1.0 : 0.75 green:ready ? 0.30 : 0.55 blue:ready ? 0.30 : 0.62 alpha:1.0]
                     };
-                    CGSize sz = [cd sizeWithAttributes:attrs];
-                    [cd drawAtPoint:CGPointMake(b.box.x + (b.box.w - sz.width) * 0.5f, y)
-                     withAttributes:attrs];
-                    y += 10.0f;
+                    [lab drawAtPoint:CGPointMake(sx + 15.0f, sy) withAttributes:attrs];
+                    sy += 15.0f;
                 }
             }
         }
