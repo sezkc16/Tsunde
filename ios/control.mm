@@ -79,6 +79,26 @@ static void handle_client(int fd) {
                           "{\"ent\":%d,\"game_ready\":%d,\"bridge\":\"%s\"}",
                           rt->eng.ent_count, rt->eng.game_ready ? 1 : 0, brg);
         send_http(fd, "application/json", body, bl);
+    } else if (strstr(req, "GET /harvest") != NULL) {
+        // Tail of Documents/tsunde_harvest.log (last ~6000 bytes).
+        NSArray* dirs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+        NSString* path = (dirs.count > 0)
+            ? [dirs[0] stringByAppendingPathComponent:@"tsunde_harvest.log"] : @"/tmp/tsunde_harvest.log";
+        FILE* fp = fopen([path UTF8String], "rb");
+        static char tail[8192];
+        int tl = 0;
+        if (fp) {
+            fseek(fp, 0, SEEK_END);
+            long sz = ftell(fp);
+            long want = sz > 6000 ? sz - 6000 : 0;
+            fseek(fp, want, SEEK_SET);
+            tl = (int)fread(tail, 1, sizeof(tail) - 1, fp);
+            fclose(fp);
+        }
+        tail[tl] = 0;
+        char body[16384];
+        int bl = snprintf(body, sizeof(body), "%s", tail);
+        send_http(fd, "text/plain", body, bl);
     } else if (strstr(req, "GET /config") != NULL) {
         char body[2048];
         int bl = config_save(&runtime()->cfg, body, (int)sizeof(body));
