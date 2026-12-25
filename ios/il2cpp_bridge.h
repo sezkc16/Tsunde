@@ -19,6 +19,9 @@ int ts_il2cpp_update(void *engine);
 // Writes a human-readable capability report to Documents/tsunde_il2cpp.log.
 void ts_il2cpp_report(void);
 
+// One-line bridge state for the on-screen debug readout.
+void ts_il2cpp_status(char* out, int cap);
+
 #ifdef __cplusplus
 }
 #endif

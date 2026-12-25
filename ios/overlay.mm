@@ -13,6 +13,7 @@
 #include "ps_runtime.h"
 #include "ps_esp.h"
 #include "ts_api.h"
+#include "il2cpp_bridge.h"
 
 using namespace ps;
 
@@ -72,12 +73,27 @@ static const float kSlotY[5] = {0.72f, 0.80f, 0.88f, 0.88f, 0.90f};
 
 - (void)drawRect:(CGRect)rect {
     Runtime* rt = runtime();
-    if (!rt || !rt->eng.game_ready) return;
+    if (!rt) return;
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     if (!ctx) return;
     float sw = (float)rect.size.width;
     float sh = (float)rect.size.height;
     if (sw <= 1.0f || sh <= 1.0f) return;
+
+    if (rt->menu_open) {
+        char sbuf[160];
+        sbuf[0] = 0;
+        ts_il2cpp_status(sbuf, (int)sizeof(sbuf));
+        if (sbuf[0]) {
+            NSDictionary* dattrs = @{
+                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:10.0 weight:UIFontWeightSemibold],
+                NSForegroundColorAttributeName: [UIColor colorWithRed:0.62 green:0.88 blue:1.0 alpha:0.95]
+            };
+            NSString* dstr = [NSString stringWithUTF8String:sbuf];
+            [dstr drawAtPoint:CGPointMake(10.0f, sh - 26.0f) withAttributes:dattrs];
+        }
+    }
+    if (!rt->eng.game_ready) return;
 
     const Config& c = rt->cfg;
     bool want_esp = c.feat[F_ESP_BOX] || c.feat[F_ESP_SKELETON] || c.feat[F_ESP_HEALTH] ||

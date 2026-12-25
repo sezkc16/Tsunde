@@ -495,9 +495,22 @@ static bool pick_field_cb(Il2CppClass*, const Il2CppField* f, const char* name,
     return false;
 }
 
+static void fill_pick(PickCtx* out, const Il2CppField* f, const char* name, size_t off) {
+    out->found = true;
+    out->f = f;
+    out->off = off;
+    out->kind = field_kind(f);
+    out->is_ref = field_is_ref(f);
+    out->fcls = field_type_class(f);
+    size_t nl = slen(name);
+    if (nl > sizeof(out->name) - 1) nl = sizeof(out->name) - 1;
+    for (size_t i = 0; i < nl; ++i) out->name[i] = name[i];
+    out->name[nl] = 0;
+}
+
 static bool pick_field(Il2CppClass* k, const char* const* names, int n_names,
                        int fuzzy_mode, bool require_static, PickCtx* out) {
-    if (!k) return false;
+    if (!k || !out) return false;
     memset(out, 0, sizeof(*out));
     out->names = names;
     out->n_names = n_names;
@@ -506,8 +519,30 @@ static bool pick_field(Il2CppClass* k, const char* const* names, int n_names,
     out->require_static = require_static;
     out->static_known = g_b.field_get_flags != NULL;
     out->best_score = -1;
-    if (for_each_field(k, pick_field_cb, out) && out->found) return true;
-    if (fuzzy_mode < 0 || require_static) return false;
+    // Direct lookup first: il2cpp_class_get_field_from_name is exported on
+    // every build (Powersoft relies on it) while class_get_fields may not be.
+    if (g_b.class_get_field_from_name) {
+        Il2CppClass* cur = k;
+        for (int depth = 0; cur && depth < 8; ++depth) {
+            for (int i = 0; i < n_names; ++i) {
+                if (!names[i]) continue;
+                const Il2CppField* f = g_b.class_get_field_from_name(cur, names[i]);
+                if (!f) continue;
+                if (require_static && g_b.field_get_flags &&
+                    (g_b.field_get_flags(f) & 0x10) == 0) continue;
+                size_t off = g_b.field_get_offset ? g_b.field_get_offset(f) : 0;
+                if (!off) continue;
+                // Return the defining class as fcls; fill offset + kind.
+                fill_pick(out, f, names[i], off);
+                return true;
+            }
+            cur = g_b.class_get_parent ? g_b.class_get_parent(cur) : NULL;
+        }
+    }
+    if (g_b.class_get_fields) {
+        if (for_each_field(k, pick_field_cb, out) && out->found) return true;
+    }
+    if (fuzzy_mode < 0 || require_static || !g_b.class_get_fields) return false;
     memset(out, 0, sizeof(*out));
     out->names = names;
     out->n_names = n_names;
@@ -1940,6 +1975,15 @@ extern "C" int ts_il2cpp_init(void) {
 
 extern "C" int ts_il2cpp_ready(void) {
     return (g_b.ready && g_k.ready) ? 1 : 0;
+}
+
+extern "C" void ts_il2cpp_status(char* out, int cap) {
+    if (!out || cap < 16) return;
+    snprintf(out, (size_t)cap,
+        "brg=%d rdy=%d mgr=%d ent=%d on=%d cam=%d loc=%d obj=%d posf=%d hp0=%d",
+        g_b.ready ? 1 : 0, g_k.ready ? 1 : 0, g_stat_mgr, g_stat_ents,
+        g_stat_onscreen, g_stat_cam, g_stat_local, g_stat_objs,
+        g_stat_posfail, g_stat_hpzero);
 }
 
 extern "C" void ts_il2cpp_report(void) {
