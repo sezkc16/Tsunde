@@ -69,6 +69,7 @@ static int g_stat_ents = 0;
 static int g_stat_onscreen = 0;
 static int g_stat_cam = 0;
 static int g_stat_local = 0;
+static int g_stat_lcard = 0;
 static int g_stat_objs = 0;
 static int g_stat_posfail = 0;
 static int g_stat_hpzero = 0;
@@ -160,6 +161,7 @@ static void* dlsym_any(const char* name) {
 struct Bridge {
     bool tried;
     bool ready;
+    Il2CppDomain* domain;
 
     Il2CppDomain* (*domain_get)(void);
     const Il2CppAssembly** (*domain_get_assemblies)(const Il2CppDomain*, size_t*);
@@ -176,6 +178,8 @@ struct Bridge {
     Il2CppReflectionType* (*type_get_object)(const Il2CppType*);
     Il2CppObject* (*runtime_invoke)(const Il2CppMethod*, Il2CppObject*, void**, void**);
     Il2CppClass* (*object_get_class)(Il2CppObject*);
+    void* (*thread_attach)(void*);
+    void* (*thread_current)(void);
 
     // fields
     const Il2CppField* (*class_get_field_from_name)(Il2CppClass*, const char*);
@@ -531,8 +535,10 @@ static bool pick_field(Il2CppClass* k, const char* const* names, int n_names,
                 if (require_static && g_b.field_get_flags &&
                     (g_b.field_get_flags(f) & 0x10) == 0) continue;
                 size_t off = g_b.field_get_offset ? g_b.field_get_offset(f) : 0;
-                if (!off) continue;
-                // Return the defining class as fcls; fill offset + kind.
+                if (!off) {
+                    if (!require_static) continue;
+                    off = 1;  // static: first field can sit at static-blob offset 0
+                }
                 fill_pick(out, f, names[i], off);
                 return true;
             }
@@ -593,6 +599,14 @@ static const Il2CppMethod* class_method(Il2CppClass* k, const char* name, int ar
 
 // ---- boxing / runtime_invoke helpers -------------------------------------
 static const size_t kBoxHeader = 16;  // Il2CppObject { klass, monitor }
+
+// il2cpp requires the calling OS thread to be attached to the domain before
+// runtime_invoke. thread_attach wants the domain pointer, not NULL; an already
+// attached thread returns its existing thread object and is a no-op.
+static void ensure_thread_attached(void) {
+    if (g_b.thread_current && g_b.thread_current()) return;
+    if (g_b.thread_attach && g_b.domain) (void)g_b.thread_attach(g_b.domain);
+}
 
 static bool invoke_vec3(const Il2CppMethod* m, Il2CppObject* obj, Vec3* out) {
     if (!m || !out || !g_b.runtime_invoke) return false;
@@ -693,6 +707,9 @@ struct Bindings {
     const Il2CppMethod* m_get_all_cameras;
     const Il2CppMethod* m_get_proj_matrix;
     const Il2CppMethod* m_get_world_to_cam;
+    const Il2CppMethod* m_get_cam_depth;
+    const Il2CppMethod* m_get_cam_ortho;
+    const Il2CppMethod* m_get_cam_enabled;
     const Il2CppMethod* m_world_to_screen;
     const Il2CppMethod* m_world_to_viewport;
     const Il2CppMethod* m_get_fov;
@@ -760,6 +777,9 @@ static void bind_engine_classes(void) {
     g_k.m_get_all_cameras = class_method(g_k.kCamera, "get_allCameras", 0);
     g_k.m_get_proj_matrix = class_method(g_k.kCamera, "get_projectionMatrix", 0);
     g_k.m_get_world_to_cam = class_method(g_k.kCamera, "get_worldToCameraMatrix", 0);
+    g_k.m_get_cam_depth = class_method(g_k.kCamera, "get_depth", 0);
+    g_k.m_get_cam_ortho = class_method(g_k.kCamera, "get_orthographic", 0);
+    g_k.m_get_cam_enabled = class_method(g_k.kCamera, "get_enabled", 0);
     g_k.m_world_to_screen = class_method(g_k.kCamera, "WorldToScreenPoint", 1);
     g_k.m_world_to_viewport = class_method(g_k.kCamera, "WorldToViewportPoint", 1);
     g_k.m_get_fov = class_method(g_k.kCamera, "get_fieldOfView", 0);
@@ -805,6 +825,8 @@ static bool resolve_exports(void) {
     sym_opt("il2cpp_type_get_object", &g_b.type_get_object);
     sym_opt("il2cpp_runtime_invoke", &g_b.runtime_invoke);
     sym_opt("il2cpp_object_get_class", &g_b.object_get_class);
+    sym_opt("il2cpp_thread_attach", &g_b.thread_attach);
+    sym_opt("il2cpp_thread_current", &g_b.thread_current);
     sym_opt("il2cpp_class_get_field_from_name", &g_b.class_get_field_from_name);
     sym_opt("il2cpp_class_get_field_count", &g_b.class_get_field_count);
     sym_opt("il2cpp_class_get_fields", &g_b.class_get_fields);
@@ -853,7 +875,11 @@ static const Il2CppImage* find_image(const Il2CppDomain* dom, const char* file, 
 // ---- FindObjectsOfType / FindObjectsByType across Unity versions --------
 static Il2CppObject* invoke_find(Il2CppReflectionType* type_obj) {
     if (!type_obj) return NULL;
-    void* args[2] = {(void*)type_obj, NULL};
+    // runtime_invoke takes an array of pointers to argument values; the
+    // reflection Type argument is a reference, so args[0] must point at the
+    // slot holding the object pointer (not the pointer itself).
+    void* type_arg = (void*)type_obj;
+    void* args[2] = {&type_arg, NULL};
     Il2CppObject* r = NULL;
     if (g_k.m_find_by_type_22_1) {
         r = invoke_obj(g_k.m_find_by_type_22_1, NULL, args);
@@ -882,10 +908,10 @@ static Il2CppObject* invoke_find(Il2CppReflectionType* type_obj) {
 // ---- per-class field cache for entity objects ----------------------------
 struct EntFields {
     Il2CppClass* k;
-    size_t off_hp, off_hp_max, off_id, off_camp, off_pos;
+    size_t off_hp, off_hp_max, off_id, off_camp, off_pos, off_level;
     size_t off_dead, off_same_camp, off_vis, off_offline;
-    size_t off_hero_name, off_role_name, off_name, off_team_name, off_skill_comp;
-    int hp_kind, hp_max_kind;
+    size_t off_hero_name, off_role_name, off_name, off_team_name, off_skill_comp, off_cool_comp;
+    int hp_kind, hp_max_kind, level_kind;
     const Il2CppMethod* m_pos;
     const Il2CppMethod* m_pos2;
     const Il2CppMethod* m_visible;
@@ -899,20 +925,24 @@ static const char* const kHpNames[] = {"m_Hp", "m_HP", "m_hp", "m_iHp", "m_HpNow
     "m_HpCur", "m_fHp", "m_CurHp", "m_curHp", "hp", "Hp", "HP"};
 static const char* const kHpMaxNames[] = {"m_HpMax", "m_HPMax", "m_hpMax", "m_iHpMax",
     "m_MaxHp", "mMaxHp", "m_fHpMax", "m_MaxHP", "m_HpMaxValue", "maxHp"};
-static const char* const kIdNames[] = {"m_ID", "m_HeroId", "m_iOriginHeroId", "m_iHeroId",
-    "m_HeroID", "m_iHeroID", "m_HeroIdOrigin", "m_OriginHeroId"};
+static const char* const kIdNames[] = {"m_iOriginHeroId", "m_HeroId", "m_iHeroId",
+    "m_HeroID", "m_iHeroID", "m_HeroIdOrigin", "m_OriginHeroId", "m_ID"};
 static const char* const kCampNames[] = {"m_EntityCampType", "m_CampType", "m_iCampType",
     "m_Camp", "m_camp", "m_TeamType", "m_CampTypeEnum", "m_EntityCamp"};
 static const char* const kSameNames[] = {"m_bSameCampType", "m_bSameCamp", "m_SameCampType",
     "m_bIsSameCamp", "m_SameCamp"};
 static const char* const kDeadNames[] = {"m_bDeath", "m_bDead", "m_bIsDead", "m_IsDead",
     "m_Dead", "m_dead", "m_bDie"};
-static const char* const kVisNames[] = {"m_bCanSight", "m_bVisible", "m_CanSight",
-    "m_bCanSee", "m_bVisibleToEnemy", "m_bInSight"};
+// Real ShowEntity flags (idx 11783): canSight / m_CanSightA / m_CanSightB / m_bLastCanSight.
+static const char* const kVisNames[] = {"m_bCanSight", "canSight", "m_CanSightA", "m_CanSightB",
+    "m_bLastCanSight", "m_bVisible", "m_CanSight", "m_bCanSee", "m_bVisibleToEnemy", "m_bInSight"};
 static const char* const kOfflineNames[] = {"m_bOffline", "m_Offline", "m_bIsOffline"};
 static const char* const kPosNames[] = {"m_vCachePosition", "m_CachePosition", "m_vPos",
     "m_Pos", "m_Position", "m_vPosition", "m_vecPos", "m_vWorldPos", "m_WorldPos"};
+static const char* const kLevelNames[] = {"m_Level", "m_iLevel", "m_uLevel", "m_LevelValue"};
 static const char* const kSkillCompNames[] = {"m_SkillComp", "m_OwnSkillComp", "m_pSkillComp"};
+static const char* const kCoolCompNames[] = {"m_ShowCoolDownComp", "m_CoolDownComp",
+    "m_ShowCoolDown", "m_pCoolDownComp"};
 static const char* const kSkillCDNames[] = {"m_CoolDownComp", "m_CoolDownComponent",
     "m_CoolDown", "m_pCoolDownComp", "m_CoolDownData"};
 
@@ -948,6 +978,11 @@ static EntFields* ent_fields(Il2CppClass* k) {
         f->off_pos = p.off;
     if (pick_field(k, kSkillCompNames, (int)(sizeof(kSkillCompNames) / sizeof(kSkillCompNames[0])), FM_SKILLCOMP, false, &p))
         f->off_skill_comp = p.off;
+    if (pick_field(k, kCoolCompNames, (int)(sizeof(kCoolCompNames) / sizeof(kCoolCompNames[0])), FM_SKILLCD, false, &p))
+        f->off_cool_comp = p.off;
+    if (pick_field(k, kLevelNames, (int)(sizeof(kLevelNames) / sizeof(kLevelNames[0])), FM_NONE, false, &p)) {
+        f->off_level = p.off; f->level_kind = p.kind;
+    }
 
     static const char* const kHeroNames[] = {"m_HeroName", "m_szHeroName", "m_RoleName",
         "m_szRoleName", "m_Name", "m_szName", "m_PlayerName"};
@@ -966,7 +1001,8 @@ static EntFields* ent_fields(Il2CppClass* k) {
     static const char* const kPlainNames[] = {"m_Name", "m_szName", "m_PlayerName"};
     if (!f->off_name && pick_field(k, kPlainNames, (int)(sizeof(kPlainNames) / sizeof(kPlainNames[0])), FM_NONE, false, &p))
         f->off_name = p.off;
-    static const char* const kTeamNames[] = {"m_sTeamName", "m_szTeamName", "m_TeamName"};
+    static const char* const kTeamNames[] = {"m_sTeamName", "m_sTeamSimpleName", "m_szTeamName",
+        "m_TeamName"};
     if (pick_field(k, kTeamNames, (int)(sizeof(kTeamNames) / sizeof(kTeamNames[0])), FM_NONE, false, &p))
         f->off_team_name = p.off;
 
@@ -1132,13 +1168,15 @@ static int container_collect(Il2CppObject* cont, Il2CppObject** out, int cap) {
             size_t voff = 16;
             size_t stride = 24;
             if (aec) {
+                // Element class resolved: only walk when Entry.value is a
+                // reference type. A struct-valued dictionary yields 0.
                 static const char* const kValueNames[] = {"value"};
                 PickCtx vp;
-                if (pick_field(aec, kValueNames, 1, FM_NONE, false, &vp) && vp.off && vp.is_ref) {
-                    voff = vp.off;
-                    stride = (voff + sizeof(void*) + 7) & ~(size_t)7;
-                    if (stride < 16 || stride > 128) { voff = 16; stride = 24; }
-                }
+                if (!pick_field(aec, kValueNames, 1, FM_NONE, false, &vp) || !vp.off || !vp.is_ref)
+                    return 0;
+                voff = vp.off;
+                stride = (voff + sizeof(void*) + 7) & ~(size_t)7;
+                if (stride < 16 || stride > 128) return 0;
             }
             int count = 0;
             static const char* const kCountNames[] = {"count", "_count"};
@@ -1214,10 +1252,11 @@ static void read_ent_name(Il2CppObject* obj, EntFields* f, char* dst, int cap) {
     if (!dst || cap <= 0) return;
     memset(dst, 0, (size_t)cap);
     if (!f || !obj) return;
+    // Player name first (m_sTeamName -> "Toji"/"Computer"), hero/monster name after.
+    if (read_string(obj, f->off_team_name, dst, cap)) return;
     if (read_string(obj, f->off_hero_name, dst, cap)) return;
     if (read_string(obj, f->off_role_name, dst, cap)) return;
     if (read_string(obj, f->off_name, dst, cap)) return;
-    if (read_string(obj, f->off_team_name, dst, cap)) return;
 }
 
 static bool ent_visible(EntFields* f, Il2CppObject* obj) {
@@ -1317,6 +1356,34 @@ static bool obj_pos(Il2CppObject* obj, EntFields* f, Vec3* out) {
         Il2CppObject* comp = NULL;
         if (obj_read(obj, mp.off, &comp) && comp && component_transform_pos(comp, out)) return true;
     }
+    // 2b) ShowEntity._logicFighter -> mainComponent -> transform -> position.
+    // The cached m_vCachePosition can be stale/zero; the logic side is live.
+    {
+        static const char* const kLfFields[] = {"_logicFighter", "m_logicFighter",
+            "m_LogicFighter", "m_Fighter", "m_pLogicFighter", "m_LogicEntity"};
+        PickCtx lf;
+        if (pick_field(k, kLfFields, (int)(sizeof(kLfFields) / sizeof(kLfFields[0])),
+                       FM_NONE, false, &lf) && lf.off && lf.is_ref) {
+            Il2CppObject* lfo = NULL;
+            if (obj_read(obj, lf.off, &lfo) && lfo) {
+                if (component_transform_pos(lfo, out)) return true;
+                Il2CppClass* lk = class_of_obj(lfo);
+                const Il2CppMethod* lgm = class_method(lk, "get_mainComponent", 0);
+                if (!lgm) lgm = class_method(lk, "get_MainComponent", 0);
+                if (lgm) {
+                    Il2CppObject* comp = invoke_obj(lgm, lfo, NULL);
+                    if (comp && component_transform_pos(comp, out)) return true;
+                }
+                static const char* const kLfPos[] = {"m_vPos", "m_vPosition",
+                    "m_Position", "m_vWorldPos"};
+                PickCtx lp;
+                if (pick_field(lk, kLfPos, (int)(sizeof(kLfPos) / sizeof(kLfPos[0])),
+                               FM_NONE, false, &lp) && lp.off && !lp.is_ref) {
+                    if (read_vec3_field(lfo, lp.off, out)) return true;
+                }
+            }
+        }
+    }
     // 3) Cached position field / getPosition().
     if (obj_direct_pos(obj, f, out)) return true;
     // 4) m_bInTransform / child transform / rigidbody.
@@ -1367,10 +1434,8 @@ static bool read_cool_time(Il2CppObject* v, float* out) {
     return false;
 }
 
-static void read_skill_cooldowns(Il2CppObject* obj, EntFields* f, ps::Entity* e) {
-    if (!obj || !f || !e || f->off_skill_comp == 0) return;
-    Il2CppObject* comp = NULL;
-    if (!obj_read(obj, f->off_skill_comp, &comp) || !comp) return;
+static bool walk_cool_from(Il2CppObject* comp, ps::Entity* e) {
+    if (!comp || !e) return false;
     Il2CppObject* cur = comp;
     Il2CppObject* cool = NULL;
     for (int hop = 0; hop < 4 && cur; ++hop) {
@@ -1396,7 +1461,7 @@ static void read_skill_cooldowns(Il2CppObject* obj, EntFields* f, ps::Entity* e)
     }
     if (!cool) cool = comp;
     Il2CppClass* cck = class_of_obj(cool);
-    if (!cck) return;
+    if (!cck) return false;
     size_t dic_off = class_field_off(cck, "m_DicCoolInfo");
     if (!dic_off) {
         PickCtx p;
@@ -1414,16 +1479,10 @@ static void read_skill_cooldowns(Il2CppObject* obj, EntFields* f, ps::Entity* e)
             if (read_cool_time(direct[i], &cd)) e->skill_cd[w++] = cd;
         }
         e->skill_cd_n = w;
-        return;
+        return w > 0;
     }
     Il2CppObject* dict = NULL;
-    if (!obj_read(cool, dic_off, &dict) || !dict) return;
-    static const char* const kCountNames[] = {"count", "_count"};
-    int hint = 0;
-    PickCtx cp;
-    if (pick_field(cck, kCountNames, 2, FM_NONE, false, &cp) && cp.off)
-        hint = read_int_kind(cool, cp.off, cp.kind);
-    (void)hint;
+    if (!obj_read(cool, dic_off, &dict) || !dict) return false;
     Il2CppObject* vals[16];
     memset(vals, 0, sizeof(vals));
     int n = container_collect(dict, vals, 16);
@@ -1433,6 +1492,20 @@ static void read_skill_cooldowns(Il2CppObject* obj, EntFields* f, ps::Entity* e)
         if (read_cool_time(vals[i], &cd)) e->skill_cd[w++] = cd;
     }
     e->skill_cd_n = w;
+    return w > 0;
+}
+
+static void read_skill_cooldowns(Il2CppObject* obj, EntFields* f, ps::Entity* e) {
+    if (!obj || !f || !e || (f->off_cool_comp == 0 && f->off_skill_comp == 0)) return;
+    size_t offs[2] = {f->off_cool_comp, f->off_skill_comp};
+    for (int i = 0; i < 2; ++i) {
+        if (!offs[i]) continue;
+        if (i == 1 && offs[1] == offs[0]) continue;
+        Il2CppObject* comp = NULL;
+        if (!obj_read(obj, offs[i], &comp) || !comp) continue;
+        e->skill_cd_n = 0;
+        if (walk_cool_from(comp, e)) return;
+    }
 }
 
 // ---- entity registration --------------------------------------------------
@@ -1456,7 +1529,57 @@ struct Collected {
     int from_manager;
     int from_find;
     int from_primary;
+    ps::Entity local_ent;
+    bool has_local_ent;
+    Il2CppObject* seen_obj[256];
+    int seen_obj_n;
 };
+
+// Reads the shared ShowEntity/LogicFighter fields. Returns false when the
+// object is unusable (no position, dead, offline, zero hp).
+static bool build_entity(Il2CppObject* o, EntFields* f, int is_monster, Collected* c,
+                         ps::Entity* e, Vec3* pos_out) {
+    Vec3 pos;
+    if (!obj_pos(o, f, &pos)) {
+        if (c) c->posfail++;
+        return false;
+    }
+    if (pos.x == 0.0f && pos.y == 0.0f && pos.z == 0.0f) {
+        if (c) c->posfail++;
+        return false;
+    }
+    if (ent_dead(f, o)) return false;
+    if (f->off_offline && read_bool(o, f->off_offline)) return false;
+    if (f->off_offline == 0) {
+        size_t oo = class_field_off(class_of_obj(o), "m_bOffline");
+        if (oo && read_bool(o, oo)) return false;
+    }
+
+    bool hp_known = f->off_hp != 0;
+    int hp = hp_known ? read_int_kind(o, f->off_hp, f->hp_kind) : 1;
+    if (hp_known && hp <= 0) {
+        if (c) c->hpzero++;
+        return false;
+    }
+    if (!hp_known && c) c->hpunknown++;
+
+    memset(e, 0, sizeof(*e));
+    e->valid = true;
+    e->hp = hp_known ? hp : 1;
+    e->max_hp = f->off_hp_max ? read_int_kind(o, f->off_hp_max, f->hp_max_kind) : 0;
+    if (e->max_hp <= 0) e->max_hp = e->hp > 0 ? e->hp : 1;
+    if (f->off_id) span_read(o, f->off_id, &e->hero_id, sizeof(int));
+    if (f->off_level) e->level = read_int_kind(o, f->off_level, f->level_kind);
+    e->visible = ent_visible(f, o);
+    e->feet[0] = pos.x; e->feet[1] = pos.y; e->feet[2] = pos.z;
+    float h = is_monster ? 1.5f : 1.8f;
+    e->head[0] = pos.x; e->head[1] = pos.y + h; e->head[2] = pos.z;
+    read_ent_name(o, f, e->name, ps::ENTITY_NAME_LEN);
+    read_string(o, f->off_hero_name, e->hero_name, ps::ENTITY_NAME_LEN);
+    read_skill_cooldowns(o, f, e);
+    if (pos_out) *pos_out = pos;
+    return true;
+}
 
 static void add_entity_obj(Il2CppObject* o, int is_monster, int from_kind, Collected* c) {
     if (!o || !c || c->n >= c->cap) return;
@@ -1464,34 +1587,22 @@ static void add_entity_obj(Il2CppObject* o, int is_monster, int from_kind, Colle
     if (!k) return;
     EntFields* f = ent_fields(k);
     if (!f) return;
+    for (int i = 0; i < c->seen_obj_n; ++i)
+        if (c->seen_obj[i] == o) return;
+    if (c->seen_obj_n < 256) c->seen_obj[c->seen_obj_n++] = o;
     c->seen++;
 
+    ps::Entity e;
     Vec3 pos;
-    if (!obj_pos(o, f, &pos)) {
-        c->posfail++;
-        return;
-    }
-    bool zero = (pos.x == 0.0f && pos.y == 0.0f && pos.z == 0.0f);
-    if (zero) { c->posfail++; return; }
-    if (ent_dead(f, o)) return;
-    if (f->off_offline && read_bool(o, f->off_offline)) return;
-    if (f->off_offline == 0) {
-        size_t oo = class_field_off(k, "m_bOffline");
-        if (oo && read_bool(o, oo)) return;
-    }
+    if (!build_entity(o, f, is_monster, c, &e, &pos)) return;
 
-    bool hp_known = f->off_hp != 0;
-    int hp = hp_known ? read_int_kind(o, f->off_hp, f->hp_kind) : 1;
-    if (hp_known && hp <= 0) { c->hpzero++; return; }
-    if (!hp_known) c->hpunknown++;
+    int camp = -1000;
+    if (f->off_camp) camp = read_int_kind(o, f->off_camp, 1);
 
     bool is_local = (c->local_obj && o == c->local_obj);
     if (!is_local && c->have_local && c->local_pos.x == pos.x &&
         c->local_pos.y == pos.y && c->local_pos.z == pos.z)
         is_local = true;
-
-    int camp = -1000;
-    if (f->off_camp) camp = read_int_kind(o, f->off_camp, 1);
 
     if (is_local) {
         c->have_local = true;
@@ -1499,30 +1610,25 @@ static void add_entity_obj(Il2CppObject* o, int is_monster, int from_kind, Colle
         c->local_pos = pos;
         c->local_obj = o;
         if (camp != -1000) { c->local_camp = camp; c->have_camp = true; }
+        e.team = 0;
+        c->local_ent = e;
+        c->has_local_ent = true;
         return;
     }
 
-    if (!c->have_local) {
+    if (!c->have_local && camp == 1) {
         // Still hunting for local player: camp 1 is the usual local camp.
-        if (camp == 1) {
-            c->have_local = true;
-            c->local_known = true;
-            c->local_pos = pos;
-            c->local_obj = o;
-            c->local_camp = camp;
-            c->have_camp = true;
-            return;
-        }
+        c->have_local = true;
+        c->local_known = true;
+        c->local_pos = pos;
+        c->local_obj = o;
+        c->local_camp = camp;
+        c->have_camp = true;
+        e.team = 0;
+        c->local_ent = e;
+        c->has_local_ent = true;
+        return;
     }
-
-    ps::Entity e;
-    memset(&e, 0, sizeof(e));
-    e.valid = true;
-    e.hp = hp_known ? hp : 1;
-    e.max_hp = 0;
-    if (f->off_hp_max) e.max_hp = read_int_kind(o, f->off_hp_max, f->hp_max_kind);
-    if (e.max_hp <= 0) e.max_hp = e.hp > 0 ? e.hp : 1;
-    if (f->off_id) span_read(o, f->off_id, &e.hero_id, sizeof(int));
 
     bool same = false;
     bool same_known = false;
@@ -1539,19 +1645,13 @@ static void add_entity_obj(Il2CppObject* o, int is_monster, int from_kind, Colle
     } else {
         e.team = 1;  // Unknown: default to enemy so ESP never blanks out.
     }
-    e.visible = ent_visible(f, o);
-    e.feet[0] = pos.x; e.feet[1] = pos.y; e.feet[2] = pos.z;
-    float h = is_monster ? 1.5f : 1.8f;
-    e.head[0] = pos.x; e.head[1] = pos.y + h; e.head[2] = pos.z;
-    read_ent_name(o, f, e.name, ps::ENTITY_NAME_LEN);
-    read_skill_cooldowns(o, f, &e);
 
     c->ents[c->n++] = e;
     if (c->n <= 2) {
-        blog("ent[%d] src=%d %s pos=(%.1f,%.1f,%.1f) hp=%d/%d id=%d team=%d vis=%d cd=%d name=%s\n",
+        blog("ent[%d] src=%d %s pos=(%.1f,%.1f,%.1f) hp=%d/%d id=%d lv=%d team=%d vis=%d cd=%d name=%s hero=%s\n",
              c->n - 1, from_kind, cname(k)[0] ? cname(k) : "?", pos.x, pos.y, pos.z,
-             e.hp, e.max_hp, e.hero_id, e.team, e.visible ? 1 : 0, e.skill_cd_n,
-             e.name[0] ? e.name : "-");
+             e.hp, e.max_hp, e.hero_id, e.level, e.team, e.visible ? 1 : 0, e.skill_cd_n,
+             e.name[0] ? e.name : "-", e.hero_name[0] ? e.hero_name : "-");
     }
 }
 
@@ -1695,28 +1795,35 @@ static int collect_from_manager(Il2CppObject* mgr, Collected* c) {
                    FM_LOCAL, false, &p) && p.off && p.is_ref) {
         Il2CppObject* lp = NULL;
         if (obj_read(mgr, p.off, &lp) && lp) {
-            Vec3 lpos;
-            EntFields* lf = ent_fields(class_of_obj(lp));
-            if (lf && obj_pos(lp, lf, &lpos) && !(lpos.x == 0 && lpos.y == 0 && lpos.z == 0)) {
-                c->have_local = true;
-                c->local_known = true;
-                c->local_pos = lpos;
-                c->local_obj = lp;
-                if (lf->off_camp) {
-                    int lc = read_int_kind(lp, lf->off_camp, 1);
-                    c->local_camp = lc;
-                    c->have_camp = true;
+            c->local_obj = lp;
+            add_entity_obj(lp, 0, 4, c);
+            if (!c->have_local) {
+                // Dead/zero-hp local still anchors snaplines/radar when positioned.
+                Vec3 lpos;
+                EntFields* lf = ent_fields(class_of_obj(lp));
+                if (lf && obj_pos(lp, lf, &lpos) &&
+                    !(lpos.x == 0 && lpos.y == 0 && lpos.z == 0)) {
+                    c->have_local = true;
+                    c->local_known = true;
+                    c->local_pos = lpos;
+                    if (lf->off_camp) {
+                        int lc = read_int_kind(lp, lf->off_camp, 1);
+                        c->local_camp = lc;
+                        c->have_camp = true;
+                    }
                 }
-            } else {
-                c->local_obj = lp;
             }
         }
     }
 
-    // ShowEntity dictionaries / lists / arrays
+    // ShowEntity dictionaries / lists / arrays. BattleManager (idx 11887)
+    // owns m_dicPlayerShow / m_dicMonsterShow / m_ShowPlayers / m_ShowMonsters /
+    // m_LocalShowPlayers / m_ShowPlayerSummons / m_LocalPlayerShow.
     struct DictDef { const char* name; const char* fuzzy; int monster; };
     static const DictDef kDicts[] = {
         {"m_dicPlayerShow", NULL, 0}, {"m_dicMonsterShow", NULL, 1},
+        {"m_ShowPlayers", NULL, 0}, {"m_ShowMonsters", NULL, 1},
+        {"m_LocalShowPlayers", NULL, 0}, {"m_ShowPlayerSummons", NULL, 0},
         {"m_dicHeroShow", NULL, 0}, {"m_dicAllyShow", NULL, 0},
         {"m_dicEnemyShow", NULL, 0}, {"m_dicShowEntity", NULL, 0},
         {"m_dicShow", NULL, 0}, {"m_dicPlayer", NULL, 0},
@@ -1836,11 +1943,32 @@ static void collect_from_find(Collected* c) {
 }
 
 // ---- camera projection + FOV zoom ------------------------------------------
-static Il2CppObject* pick_camera_obj(void) {
-    if (g_k.m_get_main_camera) {
-        Il2CppObject* mc = invoke_obj(g_k.m_get_main_camera, NULL, NULL);
-        if (mc) return mc;
+static bool cam_usable(Il2CppObject* c) {
+    if (!c) return false;
+    if (g_k.m_get_cam_enabled) {
+        bool en = false;
+        if (invoke_bool0(g_k.m_get_cam_enabled, c, &en) && !en) return false;
     }
+    if (g_k.m_get_cam_ortho) {
+        bool ortho = false;
+        if (invoke_bool0(g_k.m_get_cam_ortho, c, &ortho) && ortho) return false;
+    }
+    return true;
+}
+
+static float cam_depth(Il2CppObject* c) {
+    float d = 0.0f;
+    if (c && g_k.m_get_cam_depth && invoke_float0(g_k.m_get_cam_depth, c, &d) && d == d)
+        return d;
+    return -1000000.0f;
+}
+
+static Il2CppObject* pick_camera_obj(void) {
+    Il2CppObject* main_cam = g_k.m_get_main_camera
+        ? invoke_obj(g_k.m_get_main_camera, NULL, NULL) : NULL;
+    if (main_cam && cam_usable(main_cam)) return main_cam;
+    Il2CppObject* best = NULL;
+    float best_depth = -1.0e9f;
     if (g_k.m_get_all_cameras) {
         Il2CppObject* arr_obj = invoke_obj(g_k.m_get_all_cameras, NULL, NULL);
         if (arr_obj) {
@@ -1848,12 +1976,19 @@ static Il2CppObject* pick_camera_obj(void) {
             if (arr->max_length > 0 && arr->max_length < 1024) {
                 Il2CppObject* items[32];
                 int n = array_ref_items(arr, items, 32, 0);
-                for (int i = 0; i < n; ++i)
-                    if (items[i]) return items[i];
+                for (int i = 0; i < n; ++i) {
+                    Il2CppObject* c = items[i];
+                    if (!c || !cam_usable(c)) continue;
+                    float d = cam_depth(c);
+                    if (!best || d > best_depth) { best = c; best_depth = d; }
+                }
             }
         }
     }
-    return NULL;
+    if (best) return best;
+    // Main camera failed the usable check but may still carry a projection
+    // (some MLBB builds mark the gameplay camera disabled on the managed side).
+    return main_cam;
 }
 
 static bool camera_vp(Il2CppObject* cam, float out_vp[16]) {
@@ -1941,19 +2076,54 @@ static bool have_screen_projection(void) {
 }
 
 // ---- init ------------------------------------------------------------------
+// Score a manager candidate: the real manager is the class that carries the
+// ShowEntity containers or the static Instance handle. Names alone lie:
+// LogicBattleManager (idx 11032) exists and holds the logic dictionaries, but
+// BattleManager (idx 11887) owns m_dicPlayerShow / m_dicMonsterShow /
+// m_LocalPlayerShow / m_ShowPlayers.
+static int score_manager_class(Il2CppClass* k) {
+    if (!k) return 0;
+    int sc = 0;
+    const char* nm = cname(k);
+    if (class_field_off(k, "m_dicPlayerShow")) sc += 100;
+    if (class_field_off(k, "m_LocalPlayerShow")) sc += 60;
+    if (class_field_off(k, "m_dicMonsterShow")) sc += 40;
+    if (class_field_off(k, "m_ShowPlayers") || class_field_off(k, "m_LocalShowPlayers")) sc += 30;
+    if (class_field_off(k, "m_ShowMonsters") || class_field_off(k, "m_ShowPlayerSummons")) sc += 20;
+    static const char* const kInst[] = {"Instance", "m_Instance", "s_Instance", "_instance"};
+    for (int i = 0; i < 4; ++i) {
+        if (class_field_off(k, kInst[i])) { sc += 120; break; }
+    }
+    if (strcmp(nm, "BattleManager") == 0) sc += 25;
+    else if (strcmp(nm, "LogicBattleManager") == 0) sc += 15;
+    else if (has_ci(nm, "BattleManage")) sc += 10;
+    return sc;
+}
+
+static Il2CppClass* g_mgr_candidates[16];
+static int g_mgr_candidate_n = 0;
+
+static void consider_manager_class(Il2CppClass* k) {
+    if (!k) return;
+    for (int i = 0; i < g_mgr_candidate_n; ++i)
+        if (g_mgr_candidates[i] == k) return;
+    if (g_mgr_candidate_n >= 16) return;
+    g_mgr_candidates[g_mgr_candidate_n++] = k;
+}
+
 static bool bind_game_classes(void) {
     if (!g_k.asm_csharp) return false;
-    static const char* const kMgrNames[] = {"LogicBattleManager", "LogicBattleManage",
-        "BattleManager", "BattleManage", "GameBattleManager", "BattleDataManager",
+    g_mgr_candidate_n = 0;
+    static const char* const kMgrNames[] = {"BattleManager", "LogicBattleManager",
+        "LogicBattleManage", "BattleManage", "GameBattleManager", "BattleDataManager",
         "LogicBattleData", "BattleData", "BattleInstance"};
-    for (size_t i = 0; i < sizeof(kMgrNames) / sizeof(kMgrNames[0]) && !g_k.kManagerClass; ++i) {
+    for (size_t i = 0; i < sizeof(kMgrNames) / sizeof(kMgrNames[0]); ++i) {
         Il2CppClass* k = class_asm_any_ns(kMgrNames[i]);
-        if (k) g_k.kManagerClass = k;
+        if (k) consider_manager_class(k);
     }
-    if (!g_k.kManagerClass && g_b.image_get_class_count && g_b.image_get_class) {
+    if (g_b.image_get_class_count && g_b.image_get_class) {
         size_t n = g_b.image_get_class_count(g_k.asm_csharp);
         if (n > 60000) n = 60000;
-        int best = 0;
         for (size_t i = 0; i < n; ++i) {
             Il2CppClass* k = g_b.image_get_class(g_k.asm_csharp, i);
             if (!k) continue;
@@ -1961,31 +2131,53 @@ static bool bind_game_classes(void) {
             if (!nm[0]) continue;
             if (!has_ci(nm, "BattleManage") && !has_ci(nm, "BattleData") &&
                 !has_ci(nm, "LogicBattle")) continue;
-            int sc = 10;
-            if (class_field_off(k, "m_dicPlayerShow")) sc += 100;
-            if (class_field_off(k, "m_LocalPlayerShow")) sc += 50;
-            if (class_field_off(k, "m_dicMonsterShow")) sc += 30;
-            if (strcmp(nm, "LogicBattleManager") == 0) sc += 40;
-            if (sc > best) { best = sc; g_k.kManagerClass = k; }
+            consider_manager_class(k);
         }
+    }
+    // Pick the highest-scoring candidate across the whole set (never stop at
+    // the first name hit).
+    int best = 0;
+    for (int i = 0; i < g_mgr_candidate_n; ++i) {
+        Il2CppClass* k = g_mgr_candidates[i];
+        int sc = score_manager_class(k);
+        blog("manager cand[%d]=%s score=%d\n", i, cname(k), sc);
+        if (sc > best) { best = sc; g_k.kManagerClass = k; }
     }
     if (g_k.kManagerClass) {
         static const char* const kInst[] = {"Instance", "m_Instance", "s_Instance",
             "_instance", "s_instance", "m_instance", "m_BattleData", "m_BattleManager"};
         PickCtx p;
+        bool have_inst = false;
         if (pick_field(g_k.kManagerClass, kInst, (int)(sizeof(kInst) / sizeof(kInst[0])),
                        FM_NONE, true, &p) && p.f) {
             g_k.f_mgr_instance = (Il2CppField*)p.f;
+            have_inst = true;
             blog("manager: %s static field %s off=%zu\n", cname(g_k.kManagerClass), p.name, p.off);
         } else {
             blog("manager: %s no static Instance field\n", cname(g_k.kManagerClass));
         }
-        blog("manager: %s dicPlayer=%d local=%d dicMonster=%d\n", cname(g_k.kManagerClass),
+        // If the chosen class lacks the handle, scan the other candidates for
+        // the class that carries the static Instance field.
+        if (!have_inst) {
+            for (int i = 0; i < g_mgr_candidate_n; ++i) {
+                Il2CppClass* k = g_mgr_candidates[i];
+                if (k == g_k.kManagerClass) continue;
+                if (pick_field(k, kInst, (int)(sizeof(kInst) / sizeof(kInst[0])),
+                               FM_NONE, true, &p) && p.f) {
+                    blog("manager: instance field %s lives on %s\n", p.name, cname(k));
+                    g_k.f_mgr_instance = (Il2CppField*)p.f;
+                    break;
+                }
+            }
+        }
+        blog("manager: %s dicPlayer=%d local=%d dicMonster=%d showPlayers=%d\n",
+             cname(g_k.kManagerClass),
              class_field_off(g_k.kManagerClass, "m_dicPlayerShow") ? 1 : 0,
              class_field_off(g_k.kManagerClass, "m_LocalPlayerShow") ? 1 : 0,
-             class_field_off(g_k.kManagerClass, "m_dicMonsterShow") ? 1 : 0);
+             class_field_off(g_k.kManagerClass, "m_dicMonsterShow") ? 1 : 0,
+             class_field_off(g_k.kManagerClass, "m_ShowPlayers") ? 1 : 0);
     } else {
-        blog("manager: LogicBattleManager not found in Assembly-CSharp\n");
+        blog("manager: no BattleManager class found in Assembly-CSharp\n");
     }
     return g_k.kManagerClass != NULL;
 }
@@ -1994,6 +2186,7 @@ static bool resolve_il2cpp(void) {
     if (!resolve_exports()) return false;
     Il2CppDomain* dom = g_b.domain_get ? g_b.domain_get() : NULL;
     if (!dom) { blog("il2cpp: domain_get returned null\n"); return false; }
+    g_b.domain = dom;
     g_k.asm_csharp = find_image(dom, "Assembly-CSharp.dll", "Assembly-CSharp");
     g_k.core_module = find_image(dom, "UnityEngine.CoreModule.dll", "UnityEngine.CoreModule");
     if (!g_k.core_module) g_k.core_module = find_image(dom, "UnityEngine.dll", "UnityEngine");
@@ -2051,6 +2244,7 @@ extern "C" int ts_il2cpp_init(void) {
     g_stat_onscreen = 0;
     g_stat_cam = 0;
     g_stat_local = 0;
+    g_stat_lcard = 0;
     g_stat_objs = 0;
     g_stat_posfail = 0;
     g_stat_hpzero = 0;
@@ -2080,9 +2274,9 @@ extern "C" int ts_il2cpp_ready(void) {
 extern "C" void ts_il2cpp_status(char* out, int cap) {
     if (!out || cap < 16) return;
     snprintf(out, (size_t)cap,
-        "brg=%d rdy=%d mgr=%d ent=%d on=%d cam=%d loc=%d obj=%d posf=%d hp0=%d",
+        "brg=%d rdy=%d mgr=%d ent=%d on=%d cam=%d loc=%d lcard=%d obj=%d posf=%d hp0=%d",
         g_b.ready ? 1 : 0, g_k.ready ? 1 : 0, g_stat_mgr, g_stat_ents,
-        g_stat_onscreen, g_stat_cam, g_stat_local, g_stat_objs,
+        g_stat_onscreen, g_stat_cam, g_stat_local, g_stat_lcard, g_stat_objs,
         g_stat_posfail, g_stat_hpzero);
 }
 
@@ -2098,18 +2292,35 @@ extern "C" void ts_il2cpp_report(void) {
     if (g_log_len > 0) fwrite(g_log, 1, (size_t)g_log_len, fp);
     char st[256];
     int sl = snprintf(st, sizeof(st),
-        "status: ticks=%d ents=%d onscr=%d cam=%d local=%d objs=%d posfail=%d hpzero=%d "
+        "status: ticks=%d ents=%d onscr=%d cam=%d local=%d lcard=%d objs=%d posfail=%d hpzero=%d "
         "hpunknown=%d mgr=%d find=%d finderr=%d ready=%d\n",
-        g_stat_ticks, g_stat_ents, g_stat_onscreen, g_stat_cam, g_stat_local,
+        g_stat_ticks, g_stat_ents, g_stat_onscreen, g_stat_cam, g_stat_local, g_stat_lcard,
         g_stat_objs, g_stat_posfail, g_stat_hpzero, g_stat_hpunknown,
         g_stat_mgr, g_stat_find, g_stat_finderr, g_k.ready ? 1 : 0);
     if (sl > 0) fwrite(st, 1, (size_t)sl, fp);
     fclose(fp);
 }
 
+static void project_entity(Il2CppObject* cam, ps::Engine* eng, ps::Entity* e, int* onscr) {
+    if (!e) return;
+    e->has_screen = false;
+    Vec3 hp = {e->head[0], e->head[1], e->head[2]};
+    Vec3 fp = {e->feet[0], e->feet[1], e->feet[2]};
+    float hx = 0, hy = 0, fx = 0, fy = 0;
+    bool okh = project_camera_point(cam, hp, eng, &hx, &hy);
+    bool okf = project_camera_point(cam, fp, eng, &fx, &fy);
+    if (!okh || !okf) return;
+    e->has_screen = true;
+    e->scr_head[0] = hx; e->scr_head[1] = hy;
+    e->scr_feet[0] = fx; e->scr_feet[1] = fy;
+    if (onscr && hx > -40.0f && hx < eng->screen_w + 40.0f &&
+        hy > -80.0f && hy < eng->screen_h + 80.0f) (*onscr)++;
+}
+
 extern "C" int ts_il2cpp_update(void* engine_ptr) {
     ps::Engine* eng = (ps::Engine*)engine_ptr;
     if (!eng || !ts_il2cpp_ready()) return 0;
+    ensure_thread_attached();
 
     // 1) Camera + FOV + fallback matrix.
     Il2CppObject* cam = pick_camera_obj();
@@ -2151,37 +2362,31 @@ extern "C" int ts_il2cpp_update(void* engine_ptr) {
     // 3) Project head + feet into overlay points.
     int onscr = 0;
     if (cam && screen_api && eng->screen_w > 1.0f && eng->screen_h > 1.0f) {
-        for (int i = 0; i < c.n; ++i) {
-            ps::Entity& e = eng->ents[i];
-            e.has_screen = false;
-            Vec3 hp = {e.head[0], e.head[1], e.head[2]};
-            Vec3 fp = {e.feet[0], e.feet[1], e.feet[2]};
-            float hx = 0, hy = 0, fx = 0, fy = 0;
-            bool okh = project_camera_point(cam, hp, eng, &hx, &hy);
-            bool okf = project_camera_point(cam, fp, eng, &fx, &fy);
-            if (okh && okf) {
-                e.has_screen = true;
-                e.scr_head[0] = hx; e.scr_head[1] = hy;
-                e.scr_feet[0] = fx; e.scr_feet[1] = fy;
-                if (hx > -40.0f && hx < eng->screen_w + 40.0f &&
-                    hy > -80.0f && hy < eng->screen_h + 80.0f) onscr++;
-            }
-        }
+        for (int i = 0; i < c.n; ++i)
+            project_entity(cam, eng, &eng->ents[i], &onscr);
     }
 
+    eng->has_local_ent = c.has_local_ent;
+    if (c.has_local_ent) {
+        eng->local_ent = c.local_ent;
+        eng->local_ent.has_screen = false;
+        if (cam && screen_api && eng->screen_w > 1.0f && eng->screen_h > 1.0f)
+            project_entity(cam, eng, &eng->local_ent, NULL);
+    }
     if (c.have_local) {
         eng->local[0] = c.local_pos.x;
         eng->local[1] = c.local_pos.y;
         eng->local[2] = c.local_pos.z;
     }
     eng->ent_count = c.n;
-    eng->game_ready = cam != NULL && c.n > 0 && (screen_api || vp_ok);
+    eng->game_ready = cam != NULL && (c.n > 0 || c.has_local_ent) && (screen_api || vp_ok);
 
     g_stat_ticks++;
     g_stat_ents = c.n;
     g_stat_onscreen = onscr;
     g_stat_cam = cam ? 1 : 0;
     g_stat_local = c.have_local ? 1 : 0;
+    g_stat_lcard = c.has_local_ent ? 1 : 0;
     g_stat_objs = c.seen;
     g_stat_posfail = c.posfail;
     g_stat_hpzero = c.hpzero;

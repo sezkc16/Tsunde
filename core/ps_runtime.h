@@ -18,10 +18,12 @@ struct Entity {
     int   hp;
     int   max_hp;
     int   hero_id;
+    int   level;      // m_Level from ShowEntity
     bool  visible;
     float feet[3];   // world position (feet)
     float head[3];   // world position (head)
-    char  name[ENTITY_NAME_LEN];
+    char  name[ENTITY_NAME_LEN];        // display name (m_sTeamName / m_RoleName)
+    char  hero_name[ENTITY_NAME_LEN];   // m_HeroName (e.g. "Zilong")
     bool  has_screen;       // scr_head/scr_feet filled by Camera.WorldToScreenPoint
     float scr_head[2];      // UIKit pixels, origin top-left
     float scr_feet[2];
@@ -40,6 +42,8 @@ struct Engine {
     float local[3];      // local player feet position
     Entity ents[MAX_ENTITIES];
     int   ent_count;
+    Entity local_ent;    // BattleManager.m_LocalPlayerShow card (green box)
+    bool  has_local_ent;
 };
 
 struct Runtime {

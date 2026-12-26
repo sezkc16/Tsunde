@@ -23,6 +23,8 @@ Runtime* runtime() {
         g_runtime.eng.local[1] = 0.0f;
         g_runtime.eng.local[2] = 0.0f;
         g_runtime.eng.ent_count = 0;
+        g_runtime.eng.has_local_ent = false;
+        g_runtime.eng.local_ent = Entity();
         g_runtime.lic.has_key = false;
         g_runtime.lic.expires_at = 0;
         g_runtime.lic.device_id[0] = 0;
@@ -52,6 +54,7 @@ void ts_core_reset(void) {
     ps::Runtime* rt = ps::runtime();
     ps::config_defaults(&rt->cfg);
     rt->eng.ent_count = 0;
+    rt->eng.has_local_ent = false;
 }
 
 int ts_core_feature_get(int id) {
