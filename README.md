@@ -11,5 +11,8 @@ Clean-room rebuild of the Powersoft MLBB mod as "Tsunde", in our own source.
 - `tests/` — wasm test rig (`build_tests.ps1`, `test_api.cpp`, `runner.mjs`)
 - `.github/workflows/ios-build.yml` — macOS runner builds arm64 iOS dylib
   `Tsunde.dylib` from our source, `ldid -S` signs, verifies, uploads artifact.
+- `Tsunde.dylib` — prebuilt arm64 iOS dylib (ad-hoc signed, `ldid -S`), ready to
+  inject. SHA-256 `b1f5effaf2f9b24e1f0a11f16051ca5a64ce98a0feac08c51c151124e1332b1a`.
 
 Push to main -> Actions -> `ios-dylib` -> download `Tsunde.dylib` artifact.
+Or grab the prebuilt `Tsunde.dylib` straight from the repo root.

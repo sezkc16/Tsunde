@@ -1,8 +1,9 @@
-# build artifacts
+﻿# build artifacts
 build/
 tests/core_tests.wasm
 *.o
 *.dylib
+!Tsunde.dylib
 *.ipa
 
 # local only
